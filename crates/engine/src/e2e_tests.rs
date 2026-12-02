@@ -1047,9 +1047,19 @@ async fn post(port: u16, origin: Option<&str>, body: &str) -> (String, String) {
          Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
-    stream.write_all(request.as_bytes()).await.unwrap();
-    let mut response = String::new();
-    stream.read_to_string(&mut response).await.unwrap();
+    // A server that refuses the request may answer and close before it has
+    // read the body. Windows then reports the write or the read as aborted;
+    // the answer that arrived first is what counts.
+    let _ = stream.write_all(request.as_bytes()).await;
+    let mut bytes = Vec::new();
+    let mut chunk = [0u8; 4096];
+    loop {
+        match stream.read(&mut chunk).await {
+            Ok(0) | Err(_) => break,
+            Ok(n) => bytes.extend_from_slice(&chunk[..n]),
+        }
+    }
+    let response = String::from_utf8_lossy(&bytes).to_string();
     let status = response.lines().next().unwrap_or_default().to_string();
     let body = response.split("\r\n\r\n").nth(1).unwrap_or_default().to_string();
     (status, body)
