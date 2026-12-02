@@ -297,6 +297,13 @@ pub enum Command {
     TimelineSync {
         position: f64,
     },
+    /// Chooses the beat finder for songs darkRGB plays: "darkrgb" or
+    /// "beat_this". Handled by the app, as is the next.
+    SetBeatFinder {
+        finder: String,
+    },
+    /// Fetches the Beat This! model (11 MB) and chooses it.
+    InstallBeatFinder,
     /// Looks for a newer version of darkRGB. Handled by the app, and only
     /// from this computer, as are the next two.
     CheckUpdate,
@@ -1484,6 +1491,9 @@ fn change(show: &mut Show, command: &Command) -> Result<(), String> {
         | Command::SetPlayer { .. }
         | Command::RemoveTrack { .. }
         | Command::MoveTrack { .. } => Err("the music player is the app's, not the show's".into()),
+        Command::SetBeatFinder { .. } | Command::InstallBeatFinder => {
+            Err("the beat finder belongs to this computer, not the show".into())
+        }
         Command::CheckUpdate | Command::InstallUpdate | Command::SetUpdateCheck { .. } => {
             Err("updating is the app's business, not the show's".into())
         }

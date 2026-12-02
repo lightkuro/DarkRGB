@@ -224,6 +224,8 @@ pub struct Shared {
     pub(crate) me: std::sync::Weak<Shared>,
     /// Looking for, fetching and installing a newer version.
     pub update: Mutex<crate::update::Updater>,
+    /// Fetching the optional beat finder.
+    pub(crate) finder: Mutex<crate::beat_this::FinderStatus>,
     /// Set when darkRGB should close itself, as after an update.
     quit: (Mutex<bool>, std::sync::Condvar),
     pub live_rev: watch::Sender<u64>,
@@ -269,6 +271,7 @@ impl Shared {
             live_rev: watch::Sender::new(1),
             music: Mutex::new(crate::music::Music::default()),
             update: Mutex::new(crate::update::Updater::default()),
+            finder: Mutex::new(crate::beat_this::FinderStatus::default()),
             quit: (Mutex::new(false), std::sync::Condvar::new()),
             started: Instant::now(),
         })
@@ -423,6 +426,8 @@ impl Shared {
             | Command::SetPlayer { .. }
             | Command::RemoveTrack { .. }
             | Command::MoveTrack { .. } => return self.player_command(command),
+            Command::SetBeatFinder { finder } => return self.set_beat_finder(finder),
+            Command::InstallBeatFinder => return self.install_beat_finder(),
             Command::CheckUpdate => {
                 if let Some(me) = self.me.upgrade() {
                     me.check_for_update();

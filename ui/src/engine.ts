@@ -562,6 +562,8 @@ export interface Status {
   screen?: boolean;
   /** Looking for, fetching and installing a newer version. */
   update?: UpdateStatus;
+  /** The beat finder for songs darkRGB plays, and fetching Beat This!. */
+  beat_finder?: FinderStatus;
   /** MIDI controllers: whether there is MIDI at all, which are heard, the last thing heard. */
   midi?: { available: boolean; ports: string[]; learning: LearnTarget | null; last: string | null };
 }
@@ -668,6 +670,36 @@ export interface PlayerStatus {
   direct: boolean;
   /** A song being read before the lights can hear it directly. */
   reading: string | null;
+  /** The playing song as read: its tempo, which finder read it, and its parts. */
+  map?: SongMap | null;
+}
+
+export type Phase = "unknown" | "intro" | "verse" | "build" | "drop" | "breakdown" | "outro";
+
+export interface SongPart {
+  start: number;
+  end: number;
+  phase: Phase;
+  energy: number;
+  group: number;
+  lift: number;
+}
+
+export interface SongMap {
+  file: string;
+  method: "darkrgb" | "beat_this" | string;
+  bpm: number;
+  bars: number;
+  parts: SongPart[];
+}
+
+export interface FinderStatus {
+  chosen: "darkrgb" | "beat_this" | string;
+  installed: boolean;
+  downloading: boolean;
+  got: number;
+  total: number;
+  error: string | null;
 }
 
 /** A moving picture there is to choose from. */
@@ -697,6 +729,10 @@ export interface AudioFeatures {
   pitch?: number;
   /** How clearly a note is heard, 0 to 1. */
   tonal?: number;
+  /** The song's part, when it was read whole: 0 unknown, 1 intro, 2 verse, 3 build, 4 drop, 5 breakdown, 6 outro. */
+  phase?: number;
+  /** Seconds to the next part, when known. */
+  next_part_in?: number;
   /** How big this part of the song is against the last minute, 0 to 1. */
   intensity: number;
   /** Goes up by one when the song moves to a new section. */
@@ -907,6 +943,8 @@ export type Command =
   | { type: "add_pack"; name: string }
   | { type: "screen_frame"; width: number; height: number; rgb: string }
   | { type: "check_update" }
+  | { type: "set_beat_finder"; finder: string }
+  | { type: "install_beat_finder" }
   | { type: "install_update" }
   | { type: "set_update_check"; on: boolean }
   | { type: "play_track"; file: string; from?: number }

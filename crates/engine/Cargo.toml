@@ -33,6 +33,7 @@ getrandom = "0.3.4"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 gif = { version = "0.14.2", default-features = false, features = ["std"] }
 sha2 = "0.10"
+beat-this = { version = "1.1", default-features = false }
 
 [dev-dependencies]
 darkrgb-sim = { path = "../sim" }

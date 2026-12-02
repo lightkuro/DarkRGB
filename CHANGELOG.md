@@ -1,5 +1,24 @@
 # What's new
 
+## 0.14.0
+
+Songs darkRGB plays itself (from the player or the timeline) now run in a better mode.
+
+- **A steady tempo.** The tempo is the song's own, not worked out from each beat gap, so it no longer
+  wavers by a beat or two a minute. Where a song really speeds up or slows down, it follows.
+- **The song's parts.** Each song is read for its parts: intro, verse, build, drop, breakdown and outro,
+  cut at the phrase lines where the sound changes, with parts that come back (a chorus) known as the same.
+  The player's bar shows them in colour, and the Live view's "The song right now" says which part is
+  playing and how long until the next.
+- **Changes on the bar.** A new part starts on its bar line, so autopilot changes scene right on it,
+  instead of some seconds later once the change has been heard. How big a moment is is judged against the
+  whole song, so the quiet parts and the drops of each song are told apart.
+- **Beat This!, optional.** A second beat finder, a neural network that also finds where bars start.
+  Choose it under "Find the beat with" in the player; it is fetched once (11 MB) and checked, and reading
+  a song with it takes a few seconds. On the fifteen test songs it fixed the two whose tempo darkRGB's own
+  finder reads at the wrong level (a fast song and a slow piano piece) and got two others wrong, so it is
+  offered to try, not chosen for you.
+
 ## 0.13.1
 
 - The music player is easier to find: the top bar's button now reads **Music**, in every view, and the

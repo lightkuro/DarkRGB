@@ -200,6 +200,9 @@ const TOPICS: Topic[] = [
       "In the Live view: ÷2 and ×2 for half and double time, the arrows to nudge it earlier or later, Tap to tap it in, and Beat 1 on the first beat of a bar. \"Follow the music\" undoes them.",
       { head: "The music player" },
       "The Music button at the top opens the player in any view, and the Live view has it as a panel of its own. Add songs from this computer (MP3, WAV, OGG, FLAC, M4A) with \"Add songs\" or by dropping them on it. darkRGB keeps a copy, plays them in this window, and reads each one whole first. While a song plays, the lights hear the song itself instead of the computer's sound: its exact beat, found over the whole song, and nothing else mixed in. \"Lights hear the song itself\" switches that off. Right-click a song to move it or take it out of the list. On a phone used as a remote, the player drives the computer's; the sound plays on the computer.",
+      { head: "Songs darkRGB plays itself" },
+      "A song in the player, or on the timeline, is read whole before it plays: its tempo, every beat and bar, and its parts. The player's bar shows the parts in colour (intro, verse, build, drop, breakdown, outro), and the Live view's \"The song right now\" says which part is playing and how long until the next. The tempo stays the song's own instead of wavering beat to beat, how big a moment is is judged against the whole song, and autopilot changes scene on the bar where a new part starts.",
+      "\"Find the beat with\" in the player chooses the beat finder: darkRGB's own, or Beat This!, a neural network that also finds where bars start. Beat This! is fetched once (11 MB) the first time it is chosen, and reading a song with it takes a few seconds.",
       { head: "A new song, and holding the tempo" },
       "\"New song\" tells darkRGB the song has changed: it forgets the last song's tempo and listens afresh. \"Lock\" holds the tempo where it is, and the arrow beside it locks it to one you type, until you press it again; useful when a song has a long break or a beat the listening gets wrong. Both are in the Live view, beside the beat.",
     ],
@@ -295,6 +298,8 @@ const TOPICS: Topic[] = [
       { head: "LedFx" },
       "Many of the effects and gradients come from LedFx (GPL-3.0), by Austin Hodges and the LedFx contributors: Energy, Scroll, Wavelength, Power, Rain, Bands, Blocks, Magnitude, Pitch Spectrum, Spectrum, Bar, Multicolor Bar, BPM Strobe, Strobe, Scan, Energy 2, Melt, Marching, Crawler, Block Reflections, Gradient, Fade and Rainbow, and thirteen of its gradients. They were translated from LedFx's Python into darkRGB's Rust and fitted to its sound analysis; each file says so and what was changed. Thank you.",
       "Zones, transitions between scenes, blur, the light-by-light view and the GIF player were added because LedFx has them.",
+      { head: "Beat This!" },
+      "The optional beat finder is Beat This! (\"Accurate and Generalizable Beat Tracking\", ISMIR 2024), by the Institute of Computational Perception, JKU Linz, Austria, under the MIT licence, run through the beat-this Rust port by danigb (MIT). Its model is fetched from that port when chosen, not shipped with darkRGB.",
       { head: "Others" },
       {
         list: [

@@ -571,6 +571,33 @@ file at the place the window is playing, through an analyser of its own that is 
 taken from the reading. The beat clock, nudges and lead time apply on top as for live sound. Without a
 reading yet, or with "Lights hear the song itself" off, the capture is used as before.
 
+### Song mode: parts, energy and a steady tempo
+
+`SongAnalysis` (version 2) also holds bar starts, each bar's energy and the song's parts. Bars come from
+the beat finder (Beat This! gives them) or are four beats each from the beat where the bass hits most.
+`crates/audio/src/structure.rs` describes each bar by the power in eight bands (40 Hz to 16 kHz, from
+4096-sample FFTs) and how busy it is (onset strength), scaled over the song. At each phrase line (every
+four bars, on the offset where the changes are clearest, weighted by their square) the four bars before
+are compared with the four after; lines whose difference is a local peak and above the usual difference
+(leaving out the biggest tenth, such as the silence at the end) start a new part, at most one for every
+twelve seconds. Energy is loudness (80%) and busyness (20%) between the song's 10th and 95th percentiles,
+smoothed by a three-bar median. Parts are named: a drop is big (0.68 or more) and within 0.15 of the
+song's biggest part; a breakdown is quiet (0.38 or less); a build is a part, or the rising end of one cut
+off at its phrase line, that leads into a drop; the first part is the intro and the last the outro unless
+they are drops. Parts that sound alike share a group. The tempo shown is the median of the sixteen beat
+gaps around the moment, or the song's own when within 3% of it.
+
+The feed gives the lights `section` (the part's number), `phase` and `next_part_in`, `drop` at the start
+of a drop that lifts the song, and `intensity` from the bar energy.
+
+### Beat This! (optional)
+
+`crates/engine/src/beat_this.rs` runs Beat This! small through the `beat-this` crate (MIT, pure Rust on
+`rten`). Its two ONNX files (10.6 MB and 0.27 MB) are fetched with the system's curl from the port's
+repository when the user chooses it, and kept only if their SHA-256 matches the pinned values. Each finder
+keeps its own reading beside the song (`.beats.json`, `.beat_this.json`). Choosing a finder re-reads the
+playing song.
+
 ### Updating
 
 `crates/engine/src/update.rs` asks `api.github.com/repos/lightkuro/DarkRGB/releases/latest` (published,
@@ -726,7 +753,8 @@ with a `media/` folder for songs and images. Shared shows leave the songs out.
 | Frame pacing | `spin_sleep` | |
 | Serial ports | `serialport` 4, without udev | Adalight strips |
 | Decoding songs | `symphonia` 0.5 | MP3, AAC/M4A, FLAC, Vorbis, WAV; pure Rust |
-| Checksums | `sha2` | For downloaded updates |
+| Checksums | `sha2` | For downloaded updates and models |
+| Beat This! | `beat-this` 1.1 (`rten`), without its decoder or CLI | Optional beat finder; model fetched on request |
 
 
 Pictures need no crate: the browser shrinks the chosen image and sends plain pixels, which travel as text in

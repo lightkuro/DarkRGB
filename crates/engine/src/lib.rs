@@ -6,6 +6,7 @@
 //! from a terminal, opens the UI in a browser, and has the diagnostics.
 
 pub mod app;
+pub mod beat_this;
 pub mod commands;
 pub mod diagnostics;
 #[cfg(test)]

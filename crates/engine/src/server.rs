@@ -667,6 +667,7 @@ fn status_message(shared: &Shared, here: &Here) -> String {
         "remote": remote_status(shared, here),
         "screen": darkrgb_core::screen::latest().is_some(),
         "update": shared.update_status(),
+        "beat_finder": shared.beat_finder_status(),
     })
     .to_string()
 }
@@ -792,7 +793,7 @@ fn handle(
     }
     if matches!(
         command,
-        Command::CheckUpdate | Command::InstallUpdate | Command::SetUpdateCheck { .. }
+        Command::CheckUpdate | Command::InstallUpdate | Command::SetUpdateCheck { .. } | Command::InstallBeatFinder
     ) && !local
     {
         let refusal = "darkRGB can only be updated from the computer it runs on";

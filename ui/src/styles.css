@@ -4998,3 +4998,48 @@ input.number {
     display: none;
   }
 }
+
+/* ----- The song's parts */
+.music-bar {
+  height: 10px;
+  overflow: hidden;
+}
+.music-parts {
+  position: absolute;
+  inset: 0;
+}
+.music-part {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-right: 1px solid var(--bg, #0b0c10);
+}
+.music-bar-fill {
+  position: relative;
+  background: rgba(255, 255, 255, 0.35);
+  border-right: 2px solid #fff;
+}
+.phase-intro, .phase-outro { background: #4a5a78; }
+.phase-verse { background: #3d7fd6; }
+.phase-build { background: #d6a23d; }
+.phase-drop { background: #e0457b; }
+.phase-breakdown { background: #2f9e8f; }
+.phase-unknown { background: #666; }
+.music-part-now {
+  margin: 0;
+  font-size: 12px;
+}
+.music-phase {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: #fff;
+  font-weight: 600;
+}
+.music-finder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}

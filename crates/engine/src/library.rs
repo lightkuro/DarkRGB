@@ -47,6 +47,14 @@ pub struct Saved {
     /// Look for a newer version at start and once a day.
     #[serde(default = "yes")]
     pub check_updates: bool,
+    /// Which beat finder reads the songs darkRGB plays: "darkrgb" or
+    /// "beat_this".
+    #[serde(default = "own_finder")]
+    pub beat_finder: String,
+}
+
+fn own_finder() -> String {
+    "darkrgb".into()
 }
 
 fn yes() -> bool {
@@ -85,6 +93,7 @@ impl Default for Saved {
             hidden_effects: Vec::new(),
             music: Vec::new(),
             check_updates: true,
+            beat_finder: own_finder(),
         }
     }
 }

@@ -576,6 +576,7 @@ const PANELS: { id: string; name: string; about: string }[] = [
   { id: "song", name: "The song right now", about: "What is heard: the tempo, how big this part of the song is, and the note" },
 ];
 const USUAL_PANELS = ["faders", "music", "scenes", "next", "pads", "show"];
+const PHASE_NAMES = ["", "the intro", "a verse", "a build", "a drop", "a breakdown", "the outro"];
 const NOTE_NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 
 /** What the engine hears, looked at a few times a second. */
@@ -602,6 +603,15 @@ function SongNow() {
           <span style={{ width: `${Math.round((heard.active ? heard.intensity : 0) * 100)}%` }} />
         </span>
       </div>
+      {(heard.phase ?? 0) > 0 && (
+        <div className="song-fact">
+          <span>The song is in</span>
+          <strong>
+            {PHASE_NAMES[heard.phase ?? 0]}
+            {heard.next_part_in ? <span className="hint"> · next part in {Math.ceil(heard.next_part_in)} s</span> : null}
+          </strong>
+        </div>
+      )}
       <div className="song-fact">
         <span>Note</span>
         <strong>

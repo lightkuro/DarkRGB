@@ -62,6 +62,18 @@ pub struct PlayerStatus {
     pub direct: bool,
     /// A song being read before it can be listened to directly.
     pub reading: Option<String>,
+    /// What reading the playing song found, once it has been read.
+    pub map: Option<SongMap>,
+}
+
+/// The playing song as read: its tempo, which finder read it, and its parts.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct SongMap {
+    pub file: String,
+    pub method: String,
+    pub bpm: f32,
+    pub bars: usize,
+    pub parts: Vec<darkrgb_audio::structure::Part>,
 }
 
 /// Which song plays and where it is.
@@ -199,7 +211,7 @@ impl Player {
         Some(tracks[here.checked_sub(1).unwrap_or(tracks.len() - 1)].file.clone())
     }
 
-    pub fn status(&self, now: f64, direct: bool, reading: Option<String>) -> PlayerStatus {
+    pub fn status(&self, now: f64, direct: bool, reading: Option<String>, map: Option<SongMap>) -> PlayerStatus {
         PlayerStatus {
             current: self.current.clone(),
             playing: self.playing,
@@ -209,6 +221,7 @@ impl Player {
             listen: self.listen,
             direct,
             reading,
+            map,
         }
     }
 }
@@ -312,26 +325,42 @@ pub struct Loaded {
 }
 
 /// Where the reading of a song is kept beside it, so it is done once.
-pub fn analysis_path(song: &Path) -> std::path::PathBuf {
+pub fn analysis_path(song: &Path, method: &str) -> std::path::PathBuf {
     let mut name = song.file_name().unwrap_or_default().to_os_string();
-    name.push(".beats.json");
+    name.push(if method == "beat_this" {
+        ".beat_this.json"
+    } else {
+        ".beats.json"
+    });
     song.with_file_name(name)
 }
 
 /// Decodes and reads a song kept at `path`. Slow: a second or so for a
 /// song of a few minutes. The reading is kept beside the song.
-pub fn load(path: &Path) -> Result<Loaded, String> {
+///
+/// With `beat_this`, the folder of the Beat This! model, the beats and bars
+/// come from it; if it cannot read the song, darkRGB's own finder does.
+pub fn load(path: &Path, beat_this: Option<&Path>) -> Result<Loaded, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("could not read the song: {e}"))?;
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
     let decoded = decode(bytes, ext)?;
-    let cache = analysis_path(path);
+    let method = if beat_this.is_some() { "beat_this" } else { "darkrgb" };
+    let cache = analysis_path(path, method);
     let analysis = std::fs::read_to_string(&cache)
         .ok()
         .and_then(|t| serde_json::from_str::<SongAnalysis>(&t).ok())
-        .filter(|a| a.version == darkrgb_audio::song::ANALYSIS_VERSION)
+        .filter(|a| a.version == darkrgb_audio::song::ANALYSIS_VERSION && a.method == method)
         .filter(|a| (a.duration - decoded.samples.len() as f32 / decoded.rate as f32).abs() < 0.5)
         .unwrap_or_else(|| {
-            let a = analyse(&decoded.samples, decoded.rate);
+            let grid = beat_this.and_then(|dir| {
+                crate::beat_this::grid(dir, &decoded.samples, decoded.rate)
+                    .inspect_err(|e| log::warn!("Beat This! on {}: {e}; darkRGB's own finder is used", path.display()))
+                    .ok()
+            });
+            let a = match grid {
+                Some(g) => darkrgb_audio::song::analyse_with(&decoded.samples, decoded.rate, Some(g), "beat_this"),
+                None => analyse(&decoded.samples, decoded.rate),
+            };
             if let Ok(text) = serde_json::to_string(&a)
                 && let Err(e) = std::fs::write(&cache, text)
             {
@@ -509,7 +538,18 @@ impl Shared {
         let direct = music.player.listen
             && music.player.playing
             && music.feed.as_ref().map(|f| &f.file) == music.player.current.as_ref();
-        music.player.status(now, direct, music.reading.clone())
+        let map = music
+            .feed
+            .as_ref()
+            .filter(|f| Some(&f.file) == music.player.current.as_ref())
+            .map(|f| SongMap {
+                file: f.file.clone(),
+                method: f.analysis.method.clone(),
+                bpm: f.analysis.bpm,
+                bars: f.analysis.bars.len(),
+                parts: f.analysis.parts.clone(),
+            });
+        music.player.status(now, direct, music.reading.clone(), map)
     }
 
     /// The songs in the player's list.
@@ -522,10 +562,11 @@ impl Shared {
     fn read_song(self: &Arc<Self>, file: String, listen: bool) {
         let me = self.clone();
         let path = self.song_path(&file);
+        let finder = self.beat_finder_dir();
         std::thread::spawn(move || {
             let result = path
                 .ok_or_else(|| "the song's file is not there".to_string())
-                .and_then(|p| load(&p));
+                .and_then(|p| load(&p, finder.as_deref()));
             match result {
                 Ok(loaded) => {
                     let analysis = loaded.analysis.clone();
@@ -740,6 +781,73 @@ impl Shared {
             }
         }
         self.bump_live();
+        Ok(None)
+    }
+}
+
+impl Shared {
+    /// The Beat This! model's folder, when it is chosen and on this computer.
+    pub fn beat_finder_dir(&self) -> Option<std::path::PathBuf> {
+        let chosen = self.saved.lock().unwrap().beat_finder == "beat_this";
+        let dir = crate::beat_this::models_dir();
+        (chosen && crate::beat_this::installed_in(&dir)).then_some(dir)
+    }
+
+    pub fn beat_finder_status(&self) -> crate::beat_this::FinderStatus {
+        let mut status = self.finder.lock().unwrap().clone();
+        status.chosen = self.saved.lock().unwrap().beat_finder.clone();
+        status.installed = crate::beat_this::installed_in(&crate::beat_this::models_dir());
+        status
+    }
+
+    /// Chooses the beat finder. The playing song is read again with it.
+    pub(crate) fn set_beat_finder(&self, finder: &str) -> Result<Option<String>, String> {
+        if !["darkrgb", "beat_this"].contains(&finder) {
+            return Err("the beat finder is darkRGB's own or Beat This!".into());
+        }
+        if finder == "beat_this" && !crate::beat_this::installed_in(&crate::beat_this::models_dir()) {
+            return Err("fetch Beat This! first".into());
+        }
+        let set = |saved: &mut crate::library::Saved| saved.beat_finder = finder.to_string();
+        if self.library.is_some() {
+            self.change_saved(|saved| {
+                set(saved);
+                Ok(())
+            })?;
+        } else {
+            set(&mut self.saved.lock().unwrap());
+        }
+        let mut music = self.music.lock().unwrap();
+        music.feed = None;
+        music.unreadable.clear();
+        drop(music);
+        self.bump_live();
+        Ok(None)
+    }
+
+    /// Fetches the Beat This! model on a thread of its own, then chooses it.
+    pub(crate) fn install_beat_finder(&self) -> Result<Option<String>, String> {
+        {
+            let mut f = self.finder.lock().unwrap();
+            if f.downloading {
+                return Ok(None);
+            }
+            f.downloading = true;
+            f.error = None;
+            f.got = 0;
+        }
+        let Some(me) = self.me.upgrade() else { return Ok(None) };
+        std::thread::spawn(move || {
+            let outcome = crate::beat_this::download(&crate::beat_this::models_dir(), |got, total| {
+                let mut f = me.finder.lock().unwrap();
+                f.got = got;
+                f.total = total;
+            });
+            let chosen = outcome.and_then(|()| me.set_beat_finder("beat_this").map(|_| ()));
+            let mut f = me.finder.lock().unwrap();
+            f.downloading = false;
+            f.error = chosen.err();
+        });
         Ok(None)
     }
 }

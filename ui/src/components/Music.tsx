@@ -18,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { engine, Store, useLibrary, useLive, useStatus, type Repeat as RepeatMode, type Track } from "../engine";
+import { engine, Store, useLibrary, useLive, useStatus, type Repeat as RepeatMode, type SongMap, type Track } from "../engine";
 import { addSongs, localPosition, unblock, useBlocked, useVolume, volumePref } from "../musicPlayer";
 import { openMenu, SEPARATOR } from "./ContextMenu";
 import { Switch } from "./ui";
@@ -90,7 +90,86 @@ export function MusicButton() {
 }
 
 /** Where the song is, drawn as a bar that can be clicked or dragged. */
-function Progress({ track, playing }: { track: Track | undefined; playing: boolean }) {
+const PHASE_SAYS: Record<string, string> = {
+  intro: "Intro",
+  verse: "Verse",
+  build: "Build",
+  drop: "Drop",
+  breakdown: "Breakdown",
+  outro: "Outro",
+  unknown: "Part",
+};
+
+/** The song's parts as they will play, drawn behind the progress bar. */
+function SongParts({ map, length }: { map: SongMap; length: number }) {
+  if (!length || map.parts.length === 0) return null;
+  return (
+    <div className="music-parts" aria-hidden>
+      {map.parts.map((p, i) => (
+        <span
+          key={i}
+          className={`music-part phase-${p.phase}`}
+          style={{ left: `${(100 * p.start) / length}%`, width: `${(100 * (p.end - p.start)) / length}%`, opacity: 0.35 + 0.65 * p.energy }}
+          title={`${PHASE_SAYS[p.phase] ?? "Part"} ${String.fromCharCode(65 + p.group)}, ${clock(p.start)} to ${clock(p.end)}`}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Which part is playing now, said in words. */
+function PartNow({ map, playing }: { map: SongMap; playing: boolean }) {
+  useTicking(playing);
+  const at = localPosition() ?? engine.songPosition();
+  const i = map.parts.findIndex((p) => at >= p.start && at < p.end);
+  const part = map.parts[i];
+  if (!part) return null;
+  const next = map.parts[i + 1];
+  return (
+    <p className="music-part-now">
+      <span className={`music-phase phase-${part.phase}`}>{PHASE_SAYS[part.phase]}</span>
+      {next ? ` · ${PHASE_SAYS[next.phase]?.toLowerCase()} in ${Math.max(0, Math.ceil(next.start - at))} s` : ""}
+      <span className="hint">
+        {" "}
+        · {Math.round(map.bpm)} BPM, read by {map.method === "beat_this" ? "Beat This!" : "darkRGB"}
+      </span>
+    </p>
+  );
+}
+
+/** Which beat finder reads songs, and fetching Beat This!. */
+function FinderChoice() {
+  const finder = useStatus()?.beat_finder;
+  if (!finder) return null;
+  const choose = (which: string) => engine.send({ type: "set_beat_finder", finder: which });
+  return (
+    <div className="music-finder">
+      <span>Find the beat with</span>
+      <div className="segmented" role="radiogroup" aria-label="Beat finder">
+        <button type="button" role="radio" aria-checked={finder.chosen === "darkrgb"} className={finder.chosen === "darkrgb" ? "selected" : ""} onClick={() => choose("darkrgb")}>
+          darkRGB
+        </button>
+        <button
+          type="button"
+          role="radio"
+          aria-checked={finder.chosen === "beat_this"}
+          className={finder.chosen === "beat_this" ? "selected" : ""}
+          disabled={finder.downloading}
+          title="A neural network that also finds where bars start. Fetched once (11 MB) when first chosen."
+          onClick={() => (finder.installed ? choose("beat_this") : engine.send({ type: "install_beat_finder" }))}
+        >
+          Beat This!{finder.installed ? "" : " (11 MB)"}
+        </button>
+      </div>
+      {finder.downloading && (
+        <span className="hint">Fetching… {finder.total ? Math.round((100 * finder.got) / finder.total) : 0}%</span>
+      )}
+      {finder.error && <p className="callout error">{finder.error}</p>}
+    </div>
+  );
+}
+
+function Progress({ track, playing, map }: { track: Track | undefined; playing: boolean; map?: SongMap | null }) {
   useTicking(playing);
   const ref = useRef<HTMLDivElement>(null);
   const length = track?.seconds ?? 0;
@@ -124,6 +203,7 @@ function Progress({ track, playing }: { track: Track | undefined; playing: boole
           e.stopPropagation();
         }}
       >
+        {map && map.file === track?.file && <SongParts map={map} length={length} />}
         <div className="music-bar-fill" style={{ width: length ? `${(100 * at) / length}%` : "0%" }} />
       </div>
       <span>{clock(length)}</span>
@@ -183,7 +263,8 @@ export function PlayerBody({ inLive = false }: { inLive?: boolean }) {
     >
       <div className="music-now">
         <strong className="music-now-title">{current?.name ?? (tracks.length ? "Nothing playing" : "No songs yet")}</strong>
-        <Progress track={current} playing={!!player?.playing} />
+        <Progress track={current} playing={!!player?.playing} map={player?.map} />
+        {player?.map && player.map.file === current?.file && <PartNow map={player.map} playing={!!player.playing} />}
         <div className="music-controls">
           <button
             type="button"
@@ -254,6 +335,8 @@ export function PlayerBody({ inLive = false }: { inLive?: boolean }) {
           onChange={(listen) => engine.send({ type: "set_player", listen })}
         />
       </div>
+
+      <FinderChoice />
 
       <div className="music-add">
         <button type="button" className="button small" onClick={() => input.current?.click()}>
