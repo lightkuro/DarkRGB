@@ -29,14 +29,15 @@ Or start blank. The kind of show only decides what it begins with; everything ca
 
 ## Status
 
-Version 0.14.0. Audio-reactive mode and live control are both complete enough to run a show with:
+Version 0.15.0. Audio-reactive mode and live control are both complete enough to run a show with:
 forty-nine ready-made scenes and four sets of six for kinds of music, sixty-four effects (twenty-three of
 them LedFx's own), pads, keys and MIDI controllers, autopilot, any slider tied to the music, and undo. The
 timeline plays, records and edits, and has not yet been used for a whole show by anyone.
 
 **Not yet tried with real LEDs.** Every device check so far used stand-ins written from each protocol.
 Beat finding has been measured on real songs and is right for most; some songs still trip it (it can sit
-on the off-beat, and a fast song can be read at two thirds of its speed). What has been tried on Linux and
+on the off-beat, and a fast song can be read at two thirds of its speed), less so when the song's tempo
+is known from its tags, typed in, or looked up. What has been tried on Linux and
 Windows, and what has not, is in [docs/roadmap.md](docs/roadmap.md).
 
 **Flashing lights.** Fast flashing can trigger seizures in people with photosensitive epilepsy. Each show has

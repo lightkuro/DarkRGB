@@ -351,6 +351,23 @@ pub enum Command {
         file: String,
         to: usize,
     },
+    /// Sets a song's tempo by hand; `None` forgets the one set. The song is
+    /// read again at it. Handled by the app.
+    SetTrackTempo {
+        file: String,
+        #[serde(default)]
+        bpm: Option<f32>,
+    },
+    /// Looks a song's tempo up online at GetSongBPM, with the user's key.
+    /// Only from the computer itself. Handled by the app.
+    LookUpTempo {
+        file: String,
+    },
+    /// The user's GetSongBPM key; empty forgets it. Only from the computer
+    /// itself. Handled by the app.
+    SetTempoKey {
+        key: String,
+    },
     /// A small picture of the screen, from the window sharing it, for the
     /// "Screen colours" effect: `rgb` is three bytes a pixel, row by row
     /// from the top left, written as hexadecimal. Handled by the app.
@@ -1490,7 +1507,10 @@ fn change(show: &mut Show, command: &Command) -> Result<(), String> {
         | Command::PlayerPrevious
         | Command::SetPlayer { .. }
         | Command::RemoveTrack { .. }
-        | Command::MoveTrack { .. } => Err("the music player is the app's, not the show's".into()),
+        | Command::MoveTrack { .. }
+        | Command::SetTrackTempo { .. }
+        | Command::LookUpTempo { .. }
+        | Command::SetTempoKey { .. } => Err("the music player is the app's, not the show's".into()),
         Command::SetBeatFinder { .. } | Command::InstallBeatFinder => {
             Err("the beat finder belongs to this computer, not the show".into())
         }

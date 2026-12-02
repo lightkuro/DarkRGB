@@ -10,15 +10,27 @@ import {
   Plus,
   Repeat,
   Repeat1,
+  Search,
   Shuffle,
   SkipBack,
   SkipForward,
+  Timer,
   Trash2,
   Volume2,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { engine, Store, useLibrary, useLive, useStatus, type Repeat as RepeatMode, type SongMap, type Track } from "../engine";
+import {
+  engine,
+  knownTempo,
+  Store,
+  useLibrary,
+  useLive,
+  useStatus,
+  type Repeat as RepeatMode,
+  type SongMap,
+  type Track,
+} from "../engine";
 import { addSongs, localPosition, unblock, useBlocked, useVolume, volumePref } from "../musicPlayer";
 import { openMenu, SEPARATOR } from "./ContextMenu";
 import { Switch } from "./ui";
@@ -118,7 +130,7 @@ function SongParts({ map, length }: { map: SongMap; length: number }) {
 }
 
 /** Which part is playing now, said in words. */
-function PartNow({ map, playing }: { map: SongMap; playing: boolean }) {
+function PartNow({ map, playing, track }: { map: SongMap; playing: boolean; track?: Track }) {
   useTicking(playing);
   const at = localPosition() ?? engine.songPosition();
   const i = map.parts.findIndex((p) => at >= p.start && at < p.end);
@@ -132,12 +144,136 @@ function PartNow({ map, playing }: { map: SongMap; playing: boolean }) {
       <span className="hint">
         {" "}
         · {Math.round(map.bpm)} BPM, read by {map.method === "beat_this" ? "Beat This!" : "darkRGB"}
+        {track && knownTempo(track)?.from === "lookup" && (
+          <>
+            {" · "}
+            <FromGetSongBpm track={track} />
+          </>
+        )}
       </span>
     </p>
   );
 }
 
 /** Which beat finder reads songs, and fetching Beat This!. */
+const TEMPO_FROM = { you: "set by you", lookup: "from GetSongBPM", tag: "from the file's tag" } as const;
+
+/** A link back to GetSongBPM, as it asks wherever its tempos are shown. */
+function FromGetSongBpm({ track }: { track: Track }) {
+  return (
+    <a className="tempo-credit" href={track.found_at ?? "https://getsongbpm.com"} target="_blank" rel="noreferrer">
+      Tempo from GetSongBPM
+    </a>
+  );
+}
+
+/**
+ * A song's tempo: what it was read at, what is known and from where, set by
+ * hand, or looked up online with the user's own GetSongBPM key.
+ */
+function TempoEditor({ track, here, onClose }: { track: Track; here: boolean; onClose: () => void }) {
+  const player = useLive().player;
+  const lookup = useStatus()?.tempo_lookup;
+  const known = knownTempo(track);
+  const [draft, setDraft] = useState(known ? String(known.bpm) : track.bpm ? String(Math.round(track.bpm)) : "");
+  const [key, setKey] = useState("");
+  const looking = player?.looking_up === track.file;
+  const note = player?.lookup_note?.file === track.file ? player.lookup_note : null;
+  const value = Number(draft);
+  const valid = draft.trim() !== "" && Number.isFinite(value) && value >= 40 && value <= 250;
+  const set = (bpm: number | null) => engine.send({ type: "set_track_tempo", file: track.file, bpm });
+  return (
+    <div className="tempo-editor" role="group" aria-label={`Tempo of ${track.name}`}>
+      <p className="hint">
+        {track.bpm ? `Read at ${Math.round(track.bpm * 10) / 10} beats a minute. ` : "Not read yet. "}
+        {known
+          ? `Known tempo ${known.bpm}, ${TEMPO_FROM[known.from]}: the beats are found in the sound at that tempo.`
+          : "No tempo is known for it, so darkRGB judges the tempo from the sound alone."}{" "}
+        {known?.from === "lookup" && <FromGetSongBpm track={track} />}
+      </p>
+      <div className="tempo-row">
+        <label className="tempo-field">
+          <span>Tempo</span>
+          <input
+            type="number"
+            min={40}
+            max={250}
+            step={0.1}
+            value={draft}
+            aria-label="Tempo in beats a minute"
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && valid) set(value);
+              if (e.key === "Escape") onClose();
+            }}
+          />
+        </label>
+        <button type="button" className="button small" disabled={!valid} onClick={() => set(value)}>
+          Set
+        </button>
+        {!!track.your_bpm && (
+          <button type="button" className="button small subtle" onClick={() => set(null)}>
+            Forget mine
+          </button>
+        )}
+        {here && lookup?.has_key && (
+          <button
+            type="button"
+            className="button small"
+            disabled={looking}
+            title="Sends the song's title and artist to GetSongBPM, with your key."
+            onClick={() => engine.send({ type: "look_up_tempo", file: track.file })}
+          >
+            <Search size={13} /> {looking ? "Looking up…" : "Look up online"}
+          </button>
+        )}
+        <button type="button" className="icon-button" aria-label="Close" onClick={onClose}>
+          <X size={14} />
+        </button>
+      </div>
+      {note && <p className={`callout ${note.ok ? "note" : "error"}`}>{note.ok ? `Found: ${note.message}.` : note.message}</p>}
+      {here && lookup && !lookup.has_key && (
+        <div className="tempo-key">
+          <p className="hint">
+            To look tempos up online, get a free key from{" "}
+            <a href="https://getsongbpm.com/api" target="_blank" rel="noreferrer">
+              GetSongBPM
+            </a>{" "}
+            and paste it here. It stays on this computer. A lookup sends only the key and the song's title and
+            artist, and only when you press the button.
+          </p>
+          <div className="tempo-row">
+            <input
+              type="password"
+              autoComplete="off"
+              placeholder="GetSongBPM key"
+              aria-label="GetSongBPM key"
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+            />
+            <button
+              type="button"
+              className="button small"
+              disabled={!key.trim()}
+              onClick={() => {
+                engine.send({ type: "set_tempo_key", key: key.trim() });
+                setKey("");
+              }}
+            >
+              Keep key
+            </button>
+          </div>
+        </div>
+      )}
+      {here && lookup?.has_key && (
+        <button type="button" className="link-button hint" onClick={() => engine.send({ type: "set_tempo_key", key: "" })}>
+          Forget the GetSongBPM key
+        </button>
+      )}
+    </div>
+  );
+}
+
 function FinderChoice() {
   const finder = useStatus()?.beat_finder;
   if (!finder) return null;
@@ -221,6 +357,7 @@ export function PlayerBody({ inLive = false }: { inLive?: boolean }) {
   const blocked = useBlocked();
   const [busy, setBusy] = useState(0);
   const [dragging, setDragging] = useState(false);
+  const [tempoFor, setTempoFor] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
 
   const here = status?.remote ? status.remote.local : true;
@@ -264,7 +401,7 @@ export function PlayerBody({ inLive = false }: { inLive?: boolean }) {
       <div className="music-now">
         <strong className="music-now-title">{current?.name ?? (tracks.length ? "Nothing playing" : "No songs yet")}</strong>
         <Progress track={current} playing={!!player?.playing} map={player?.map} />
-        {player?.map && player.map.file === current?.file && <PartNow map={player.map} playing={!!player.playing} />}
+        {player?.map && player.map.file === current?.file && <PartNow map={player.map} playing={!!player.playing} track={current} />}
         <div className="music-controls">
           <button
             type="button"
@@ -360,11 +497,26 @@ export function PlayerBody({ inLive = false }: { inLive?: boolean }) {
         <ol className="music-list">
           {tracks.map((track, i) => {
             const playing = track.file === player?.current;
+            const known = knownTempo(track);
             const menu = (e: React.MouseEvent) =>
               openMenu(
                 e,
                 [
                   { label: "Play", icon: <Play size={14} />, action: () => engine.send({ type: "play_track", file: track.file }) },
+                  { label: "Tempo…", icon: <Timer size={14} />, action: () => setTempoFor(track.file) },
+                  ...(here && status?.tempo_lookup?.has_key
+                    ? [
+                        {
+                          label: "Look up tempo online",
+                          icon: <Search size={14} />,
+                          disabled: !!player?.looking_up,
+                          action: () => {
+                            setTempoFor(track.file);
+                            engine.send({ type: "look_up_tempo", file: track.file });
+                          },
+                        },
+                      ]
+                    : []),
                   SEPARATOR,
                   {
                     label: "Move up",
@@ -393,14 +545,21 @@ export function PlayerBody({ inLive = false }: { inLive?: boolean }) {
                 <button type="button" className="music-track" onClick={() => engine.send({ type: "play_track", file: track.file })}>
                   <span className="music-track-mark">{playing && player?.playing ? <Volume2 size={13} /> : i + 1}</span>
                   <span className="music-track-name">{track.name}</span>
-                  <span className="music-track-info">
-                    {track.bpm ? `${Math.round(track.bpm)} bpm · ` : player?.reading === track.file ? "reading… · " : ""}
+                  <span className="music-track-info" title={known ? `Known tempo ${known.bpm}, ${TEMPO_FROM[known.from]}` : undefined}>
+                    {player?.looking_up === track.file
+                      ? "looking up… · "
+                      : track.bpm
+                        ? `${Math.round(track.bpm)} bpm${known ? " ✓" : ""} · `
+                        : player?.reading === track.file
+                          ? "reading… · "
+                          : ""}
                     {track.seconds ? clock(track.seconds) : ""}
                   </span>
                 </button>
                 <button type="button" className="icon-button" aria-label={`Options for ${track.name}`} onClick={menu}>
                   ⋯
                 </button>
+                {tempoFor === track.file && <TempoEditor track={track} here={here} onClose={() => setTempoFor(null)} />}
               </li>
             );
           })}

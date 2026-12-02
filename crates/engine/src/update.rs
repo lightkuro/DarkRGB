@@ -148,7 +148,7 @@ pub struct UpdateStatus {
 }
 
 /// The `curl` to fetch with: the system's own.
-fn curl() -> &'static str {
+pub(crate) fn curl() -> &'static str {
     if cfg!(windows) { "curl.exe" } else { "curl" }
 }
 

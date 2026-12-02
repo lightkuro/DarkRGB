@@ -564,6 +564,8 @@ export interface Status {
   update?: UpdateStatus;
   /** The beat finder for songs darkRGB plays, and fetching Beat This!. */
   beat_finder?: FinderStatus;
+  /** Whether a GetSongBPM key has been given (the key itself is never sent). */
+  tempo_lookup?: { has_key: boolean; site: string };
   /** MIDI controllers: whether there is MIDI at all, which are heard, the last thing heard. */
   midi?: { available: boolean; ports: string[]; learning: LearnTarget | null; last: string | null };
 }
@@ -639,7 +641,27 @@ export interface Track {
   file: string;
   name: string;
   seconds: number;
+  /** The tempo the song was read at. */
   bpm: number;
+  /** From the file's tags, once read. */
+  title?: string | null;
+  artist?: string | null;
+  /** The tempo written in the file's tags; 0 if none. */
+  tag_bpm?: number;
+  /** The tempo looked up online; 0 if none. */
+  found_bpm?: number;
+  /** The page the looked-up tempo came from. */
+  found_at?: string | null;
+  /** The tempo set by hand; 0 if none. */
+  your_bpm?: number;
+}
+
+/** The tempo a song is known to have, and where from: set by hand, looked up, or its tag. */
+export function knownTempo(t: Track): { bpm: number; from: "you" | "lookup" | "tag" } | null {
+  if (t.your_bpm) return { bpm: t.your_bpm, from: "you" };
+  if (t.found_bpm) return { bpm: t.found_bpm, from: "lookup" };
+  if (t.tag_bpm) return { bpm: t.tag_bpm, from: "tag" };
+  return null;
 }
 
 export type Repeat = "all" | "one" | "off";
@@ -672,6 +694,10 @@ export interface PlayerStatus {
   reading: string | null;
   /** The playing song as read: its tempo, which finder read it, and its parts. */
   map?: SongMap | null;
+  /** The song whose tempo is being looked up online. */
+  looking_up?: string | null;
+  /** How the last lookup went. */
+  lookup_note?: { file: string; ok: boolean; message: string } | null;
 }
 
 export type Phase = "unknown" | "intro" | "verse" | "build" | "drop" | "breakdown" | "outro";
@@ -958,6 +984,9 @@ export type Command =
   | { type: "set_player"; repeat?: Repeat; shuffle?: boolean; listen?: boolean }
   | { type: "remove_track"; file: string }
   | { type: "move_track"; file: string; to: number }
+  | { type: "set_track_tempo"; file: string; bpm: number | null }
+  | { type: "look_up_tempo"; file: string }
+  | { type: "set_tempo_key"; key: string }
   | { type: "screen_stop" }
   | { type: "rename_scene_set"; id: number; name: string }
   | { type: "remove_scene_set"; id: number }

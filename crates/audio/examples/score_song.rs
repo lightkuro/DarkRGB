@@ -5,12 +5,14 @@
 //! where LIST has lines `path<TAB>bpm<TAB>name`. A path ending in `.wav`
 //! is read as the MP3 of the same name if there is one, so the decoder is
 //! tried too. Reference beats are read from `<song>.beats` beside it.
+//! With `DARKRGB_KNOWN=1` set, each song is read with its listed tempo as
+//! the known one, as a tag or a lookup would give it.
 
 use std::fs;
 use std::time::Instant;
 
 use darkrgb_audio::decode::decode;
-use darkrgb_audio::song::analyse;
+use darkrgb_audio::song::analyse_with;
 
 fn main() {
     let list = std::env::args().nth(1).expect("a list of songs");
@@ -40,7 +42,8 @@ fn main() {
             }
         };
         let decoding = started.elapsed().as_secs_f32();
-        let song = analyse(&decoded.samples, decoded.rate);
+        let given = std::env::var_os("DARKRGB_KNOWN").is_some().then_some(known);
+        let song = analyse_with(&decoded.samples, decoded.rate, None, "darkrgb", given);
         let total = started.elapsed().as_secs_f32();
         count += 1;
         let ratio = song.bpm / known;

@@ -1,5 +1,23 @@
 # What's new
 
+## 0.15.0
+
+A song's tempo, when it is known, now settles the tempo darkRGB reads it at. Beat finders most often go
+wrong by reading a song at half, double or two thirds of its speed; with the tempo known, the beats are
+still found in the sound, at the right speed.
+
+- **The file's own tempo.** Many song files carry their tempo in their tags (as DJ programs and some
+  publishers write it). darkRGB reads it, with the title and artist, when the song is read. Nothing goes
+  online for this.
+- **Set it by hand.** Right-click a song in the player and choose **Tempo…** to type one in, or to forget
+  it again. A tick after the tempo in the song list means one is known.
+- **Look it up online, if you want.** With a free key of your own from GetSongBPM, **Look up online**
+  in the same panel asks it for the song's tempo. Only when pressed, and only the key, the title and the
+  artist are sent. The key stays on this computer and is never sent to a phone or other device. Not every
+  song is known there.
+- On the fifteen test songs, reading each with its known tempo raised the songs read at the right tempo
+  from twelve to fourteen, and the beats found from 71% to 75% of the reference ones.
+
 ## 0.14.0
 
 Songs darkRGB plays itself (from the player or the timeline) now run in a better mode.

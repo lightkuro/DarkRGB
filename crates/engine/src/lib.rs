@@ -19,6 +19,7 @@ pub mod music;
 pub mod pairing;
 pub mod render_loop;
 pub mod server;
+pub mod tempo_lookup;
 pub mod update;
 
 use std::net::{Ipv4Addr, SocketAddr};

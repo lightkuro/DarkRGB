@@ -203,6 +203,10 @@ const TOPICS: Topic[] = [
       { head: "Songs darkRGB plays itself" },
       "A song in the player, or on the timeline, is read whole before it plays: its tempo, every beat and bar, and its parts. The player's bar shows the parts in colour (intro, verse, build, drop, breakdown, outro), and the Live view's \"The song right now\" says which part is playing and how long until the next. The tempo stays the song's own instead of wavering beat to beat, how big a moment is is judged against the whole song, and autopilot changes scene on the bar where a new part starts.",
       "\"Find the beat with\" in the player chooses the beat finder: darkRGB's own, or Beat This!, a neural network that also finds where bars start. Beat This! is fetched once (11 MB) the first time it is chosen, and reading a song with it takes a few seconds.",
+      { head: "A song's tempo" },
+      "Beat finders most often go wrong by reading a song at half, double or two thirds of its tempo. If the tempo is known, darkRGB reads the song at it and still finds where each beat falls in the sound. It is known from, first to last: a tempo you set, one looked up online, or one written in the file's tags (many songs carry one). A tick after the tempo in the song list means one is known.",
+      "Right-click a song (or its ⋯) and choose Tempo… to set one by hand, or to forget the one you set.",
+      "Looking a tempo up online is optional and happens only when you press \"Look up online\". It uses GetSongBPM: get a free key from getsongbpm.com, paste it into the Tempo… panel, and it stays on this computer. A lookup sends the key and the song's title and artist (from its tags, or from a name written \"Artist - Title\"), nothing else. Not every song is known there.",
       { head: "A new song, and holding the tempo" },
       "\"New song\" tells darkRGB the song has changed: it forgets the last song's tempo and listens afresh. \"Lock\" holds the tempo where it is, and the arrow beside it locks it to one you type, until you press it again; useful when a song has a long break or a beat the listening gets wrong. Both are in the Live view, beside the beat.",
     ],
@@ -300,6 +304,8 @@ const TOPICS: Topic[] = [
       "Zones, transitions between scenes, blur, the light-by-light view and the GIF player were added because LedFx has them.",
       { head: "Beat This!" },
       "The optional beat finder is Beat This! (\"Accurate and Generalizable Beat Tracking\", ISMIR 2024), by the Institute of Computational Perception, JKU Linz, Austria, under the MIT licence, run through the beat-this Rust port by danigb (MIT). Its model is fetched from that port when chosen, not shipped with darkRGB.",
+      { head: "GetSongBPM" },
+      "Tempos looked up online come from GetSongBPM (getsongbpm.com), with each person's own key. darkRGB links back to it wherever such a tempo is shown.",
       { head: "Others" },
       {
         list: [

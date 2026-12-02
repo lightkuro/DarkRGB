@@ -14,7 +14,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use darkrgb_audio::decode::decode;
-use darkrgb_audio::{Analyzer, SongAnalysis, analyse};
+use darkrgb_audio::{Analyzer, SongAnalysis};
 use darkrgb_core::AudioFeatures;
 use serde::{Deserialize, Serialize};
 
@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 pub const MAX_TRACKS: usize = 500;
 
 /// One song in the player's list.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Track {
     /// The file the song is kept as, in the songs folder.
     pub file: String,
@@ -30,8 +30,40 @@ pub struct Track {
     /// Known once the song has been read; 0 until then.
     #[serde(default)]
     pub seconds: f32,
+    /// The tempo the song was read at.
     #[serde(default)]
     pub bpm: f32,
+    /// From the file's tags, once it has been read.
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub artist: Option<String>,
+    /// The tempo written in the file's tags; 0 if none.
+    #[serde(default)]
+    pub tag_bpm: f32,
+    /// The tempo found by looking the song up; 0 if none.
+    #[serde(default)]
+    pub found_bpm: f32,
+    /// The page the found tempo came from.
+    #[serde(default)]
+    pub found_at: Option<String>,
+    /// The tempo the user set; 0 if none.
+    #[serde(default)]
+    pub your_bpm: f32,
+}
+
+impl Track {
+    /// The tempo the song is known to have, and where it is known from:
+    /// what the user set, what was looked up, what the file says.
+    pub fn known_bpm(&self) -> Option<(f32, &'static str)> {
+        [
+            (self.your_bpm, "you"),
+            (self.found_bpm, "lookup"),
+            (self.tag_bpm, "tag"),
+        ]
+        .into_iter()
+        .find(|(b, _)| *b > 0.0)
+    }
 }
 
 /// What happens at the end of a song.
@@ -64,6 +96,17 @@ pub struct PlayerStatus {
     pub reading: Option<String>,
     /// What reading the playing song found, once it has been read.
     pub map: Option<SongMap>,
+    /// The song whose tempo is being looked up.
+    pub looking_up: Option<String>,
+    pub lookup_note: Option<LookupNote>,
+}
+
+/// How looking a song's tempo up went.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct LookupNote {
+    pub file: String,
+    pub ok: bool,
+    pub message: String,
 }
 
 /// The playing song as read: its tempo, which finder read it, and its parts.
@@ -222,6 +265,7 @@ impl Player {
             direct,
             reading,
             map,
+            ..PlayerStatus::default()
         }
     }
 }
@@ -322,6 +366,7 @@ pub struct Loaded {
     pub rate: u32,
     pub samples: Arc<Vec<i16>>,
     pub analysis: Arc<SongAnalysis>,
+    pub tags: darkrgb_audio::decode::Tags,
 }
 
 /// Where the reading of a song is kept beside it, so it is done once.
@@ -340,16 +385,22 @@ pub fn analysis_path(song: &Path, method: &str) -> std::path::PathBuf {
 ///
 /// With `beat_this`, the folder of the Beat This! model, the beats and bars
 /// come from it; if it cannot read the song, darkRGB's own finder does.
-pub fn load(path: &Path, beat_this: Option<&Path>) -> Result<Loaded, String> {
+///
+/// `known_bpm` is the song's tempo as the user set it or a lookup found it;
+/// without one, the tempo written in the file's tags is taken. Either only
+/// settles the level the beats are read at.
+pub fn load(path: &Path, beat_this: Option<&Path>, known_bpm: Option<f32>) -> Result<Loaded, String> {
     let bytes = std::fs::read(path).map_err(|e| format!("could not read the song: {e}"))?;
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
     let decoded = decode(bytes, ext)?;
+    let known_bpm = known_bpm.filter(|b| *b > 0.0).or(decoded.tags.bpm);
     let method = if beat_this.is_some() { "beat_this" } else { "darkrgb" };
     let cache = analysis_path(path, method);
     let analysis = std::fs::read_to_string(&cache)
         .ok()
         .and_then(|t| serde_json::from_str::<SongAnalysis>(&t).ok())
         .filter(|a| a.version == darkrgb_audio::song::ANALYSIS_VERSION && a.method == method)
+        .filter(|a| a.known_bpm == known_bpm.unwrap_or(0.0))
         .filter(|a| (a.duration - decoded.samples.len() as f32 / decoded.rate as f32).abs() < 0.5)
         .unwrap_or_else(|| {
             let grid = beat_this.and_then(|dir| {
@@ -357,10 +408,8 @@ pub fn load(path: &Path, beat_this: Option<&Path>) -> Result<Loaded, String> {
                     .inspect_err(|e| log::warn!("Beat This! on {}: {e}; darkRGB's own finder is used", path.display()))
                     .ok()
             });
-            let a = match grid {
-                Some(g) => darkrgb_audio::song::analyse_with(&decoded.samples, decoded.rate, Some(g), "beat_this"),
-                None => analyse(&decoded.samples, decoded.rate),
-            };
+            let method = if grid.is_some() { "beat_this" } else { "darkrgb" };
+            let a = darkrgb_audio::song::analyse_with(&decoded.samples, decoded.rate, grid, method, known_bpm);
             if let Ok(text) = serde_json::to_string(&a)
                 && let Err(e) = std::fs::write(&cache, text)
             {
@@ -377,6 +426,7 @@ pub fn load(path: &Path, beat_this: Option<&Path>) -> Result<Loaded, String> {
         rate: decoded.rate,
         samples: Arc::new(samples),
         analysis: Arc::new(analysis),
+        tags: decoded.tags,
     })
 }
 
@@ -389,8 +439,7 @@ mod tests {
             .map(|i| Track {
                 file: format!("{i}.mp3"),
                 name: format!("Song {i}"),
-                seconds: 0.0,
-                bpm: 0.0,
+                ..Track::default()
             })
             .collect()
     }
@@ -443,7 +492,7 @@ mod tests {
                 (-(t % 0.5) * 30.0).exp() * (std::f32::consts::TAU * 60.0 * t).sin() * 0.8
             })
             .collect();
-        let analysis = analyse(&samples, rate as u32);
+        let analysis = darkrgb_audio::analyse(&samples, rate as u32);
         assert!((analysis.bpm - 120.0).abs() < 2.0, "{}", analysis.bpm);
         let mut feed = Feed::new(
             "song.wav",
@@ -451,6 +500,7 @@ mod tests {
                 rate: rate as u32,
                 samples: Arc::new(samples.iter().map(|s| (s * 32767.0) as i16).collect()),
                 analysis: Arc::new(analysis.clone()),
+                tags: Default::default(),
             },
         );
         // Ten seconds in, straight away: the song is heard and the beat counted.
@@ -484,6 +534,10 @@ pub struct Music {
     pub feed: Option<Feed>,
     /// The song being read now, on a thread of its own.
     pub reading: Option<String>,
+    /// The song whose tempo is being looked up.
+    pub looking_up: Option<String>,
+    /// How the last lookup went.
+    pub lookup_note: Option<LookupNote>,
     /// Songs that could not be read, so they are not tried every frame.
     pub unreadable: Vec<String>,
 }
@@ -549,7 +603,10 @@ impl Shared {
                 bars: f.analysis.bars.len(),
                 parts: f.analysis.parts.clone(),
             });
-        music.player.status(now, direct, music.reading.clone(), map)
+        let mut status = music.player.status(now, direct, music.reading.clone(), map);
+        status.looking_up = music.looking_up.clone();
+        status.lookup_note = music.lookup_note.clone();
+        status
     }
 
     /// The songs in the player's list.
@@ -563,17 +620,27 @@ impl Shared {
         let me = self.clone();
         let path = self.song_path(&file);
         let finder = self.beat_finder_dir();
+        let known = self
+            .tracks()
+            .iter()
+            .find(|t| t.file == file)
+            .and_then(|t| t.known_bpm())
+            .map(|(bpm, _)| bpm);
         std::thread::spawn(move || {
             let result = path
                 .ok_or_else(|| "the song's file is not there".to_string())
-                .and_then(|p| load(&p, finder.as_deref()));
+                .and_then(|p| load(&p, finder.as_deref(), known));
             match result {
                 Ok(loaded) => {
                     let analysis = loaded.analysis.clone();
+                    let tags = loaded.tags.clone();
                     let _ = me.change_music(|tracks| {
                         if let Some(t) = tracks.iter_mut().find(|t| t.file == file) {
                             t.seconds = analysis.duration;
                             t.bpm = analysis.bpm;
+                            t.title = tags.title.clone();
+                            t.artist = tags.artist.clone();
+                            t.tag_bpm = tags.bpm.unwrap_or(0.0);
                         }
                         Ok(())
                     });
@@ -633,8 +700,7 @@ impl Shared {
                 tracks.push(Track {
                     file: file.clone(),
                     name,
-                    seconds: 0.0,
-                    bpm: 0.0,
+                    ..Track::default()
                 });
                 Ok(())
             })?;
@@ -847,6 +913,144 @@ impl Shared {
             let mut f = me.finder.lock().unwrap();
             f.downloading = false;
             f.error = chosen.err();
+        });
+        Ok(None)
+    }
+}
+
+/// A song's tempo: set by hand, looked up, and the key to look up with.
+impl Shared {
+    /// Reads a song again because what is known about its tempo changed:
+    /// at once if it is playing, so the lights follow the new reading.
+    fn read_again(self: &Arc<Self>, file: &str) {
+        let mut music = self.music.lock().unwrap();
+        if music.feed.as_ref().is_some_and(|f| f.file == file) {
+            music.feed = None;
+        }
+        music.unreadable.retain(|f| f != file);
+        let current = music.player.current.as_deref() == Some(file);
+        let listen = current && music.reading.is_none();
+        if listen {
+            music.reading = Some(file.to_string());
+        }
+        drop(music);
+        self.read_song(file.to_string(), listen);
+    }
+
+    /// Sets the tempo of a song by hand, or with `None` forgets it.
+    pub(crate) fn set_track_tempo(self: &Arc<Self>, file: &str, bpm: Option<f32>) -> Result<Option<String>, String> {
+        if let Some(b) = bpm
+            && !(b.is_finite() && (40.0..=250.0).contains(&b))
+        {
+            return Err("a tempo is between 40 and 250 beats a minute".into());
+        }
+        self.change_music(|tracks| {
+            let track = tracks
+                .iter_mut()
+                .find(|t| t.file == file)
+                .ok_or("that song is not in the player")?;
+            track.your_bpm = bpm.map(|b| (b * 100.0).round() / 100.0).unwrap_or(0.0);
+            Ok(())
+        })?;
+        self.read_again(file);
+        self.bump_live();
+        Ok(None)
+    }
+
+    /// Gives the key for GetSongBPM, or with an empty one forgets it. It is
+    /// kept on this computer only and never sent to the clients.
+    pub(crate) fn set_tempo_key(&self, key: &str) -> Result<Option<String>, String> {
+        let key = key.trim().to_string();
+        if key.len() > 200 || key.chars().any(|c| c.is_control() || c.is_whitespace()) {
+            return Err("that does not look like a GetSongBPM key".into());
+        }
+        let set = |saved: &mut crate::library::Saved| saved.tempo_key = key.clone();
+        if self.library.is_some() {
+            self.change_saved(|saved| {
+                set(saved);
+                Ok(())
+            })?;
+        } else {
+            set(&mut self.saved.lock().unwrap());
+            self.library_rev.send_modify(|r| *r += 1);
+        }
+        Ok(None)
+    }
+
+    /// Whether a GetSongBPM key has been given.
+    pub fn tempo_lookup_status(&self) -> serde_json::Value {
+        serde_json::json!({
+            "has_key": !self.saved.lock().unwrap().tempo_key.is_empty(),
+            "site": crate::tempo_lookup::SITE,
+        })
+    }
+
+    /// Looks a song's tempo up at GetSongBPM, on a thread of its own. Only
+    /// ever when the user asks; the song is read again at the tempo found.
+    pub(crate) fn look_up_tempo(self: &Arc<Self>, file: &str) -> Result<Option<String>, String> {
+        let key = self.saved.lock().unwrap().tempo_key.clone();
+        if key.is_empty() {
+            return Err("give a GetSongBPM key first (in a song's Tempo… panel)".into());
+        }
+        let track = self
+            .tracks()
+            .into_iter()
+            .find(|t| t.file == file)
+            .ok_or("that song is not in the player")?;
+        {
+            let mut music = self.music.lock().unwrap();
+            if music.looking_up.is_some() {
+                return Err("a tempo is already being looked up".into());
+            }
+            music.looking_up = Some(file.to_string());
+            music.lookup_note = None;
+        }
+        self.bump_live();
+        let me = self.clone();
+        let get = self.tempo_getter.lock().unwrap().clone();
+        std::thread::spawn(move || {
+            let (title, artist) =
+                crate::tempo_lookup::query_for(&track.name, track.title.as_deref(), track.artist.as_deref());
+            let outcome = crate::tempo_lookup::look_up(&key, &title, artist.as_deref(), |url| get(url));
+            let note = match outcome {
+                Ok(found) => {
+                    let kept = me.change_music(|tracks| {
+                        if let Some(t) = tracks.iter_mut().find(|t| t.file == track.file) {
+                            t.found_bpm = found.bpm;
+                            t.found_at = found.page.clone();
+                        }
+                        Ok(())
+                    });
+                    match kept {
+                        Ok(_) => {
+                            me.read_again(&track.file);
+                            LookupNote {
+                                file: track.file.clone(),
+                                ok: true,
+                                message: format!(
+                                    "{} beats a minute for \"{}\" by {}",
+                                    found.bpm, found.title, found.artist
+                                ),
+                            }
+                        }
+                        Err(e) => LookupNote {
+                            file: track.file.clone(),
+                            ok: false,
+                            message: e,
+                        },
+                    }
+                }
+                Err(e) => LookupNote {
+                    file: track.file.clone(),
+                    ok: false,
+                    message: e,
+                },
+            };
+            let mut music = me.music.lock().unwrap();
+            music.looking_up = None;
+            music.lookup_note = Some(note);
+            drop(music);
+            me.bump_live();
         });
         Ok(None)
     }

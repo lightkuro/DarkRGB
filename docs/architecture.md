@@ -598,6 +598,22 @@ repository when the user chooses it, and kept only if their SHA-256 matches the 
 keeps its own reading beside the song (`.beats.json`, `.beat_this.json`). Choosing a finder re-reads the
 playing song.
 
+### A song's known tempo
+
+A song's tempo can be known from three places, taken in this order: one the user set (`Track::your_bpm`),
+one looked up online (`found_bpm`), or the file's `TBPM`/`BPM` tag (`tag_bpm`, read by `decode.rs` along
+with title and artist). `analyse_with` takes it as `known_bpm` and uses it only to choose the tempo level:
+darkRGB's finder looks for the beat length within 4% of it, and a Beat This! grid whose median tempo is
+more than 4% away is set aside for darkRGB's finder at the known tempo. Beat positions still come from the
+sound. A kept reading records the known tempo it was made with, and is read again if that changes.
+
+`crates/engine/src/tempo_lookup.rs` asks GetSongBPM (`api.getsong.co/search/`, then `/song/` if the result
+has no tempo) through the system's curl, with the URL given on curl's input so the key is not on its
+command line. The key is the user's own, kept in the library's `patterns.json`, never sent to clients
+(the status says only whether there is one), and lookups are refused from anywhere but this computer.
+The result must match the song's title, and its artist where one is known. A found tempo keeps the
+song's page at GetSongBPM, which the player links to.
+
 ### Updating
 
 `crates/engine/src/update.rs` asks `api.github.com/repos/lightkuro/DarkRGB/releases/latest` (published,

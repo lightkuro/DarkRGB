@@ -46,6 +46,11 @@ pub struct SongAnalysis {
     /// The song's parts, in order, covering all of it.
     #[serde(default)]
     pub parts: Vec<Part>,
+    /// The tempo the song was known to have when it was read (from its tag,
+    /// a lookup or the user), or 0. A reading made without it, or with
+    /// another, is read again.
+    #[serde(default)]
+    pub known_bpm: f32,
 }
 
 /// Lowest and highest tempo looked for.
@@ -156,12 +161,30 @@ pub struct Grid {
 
 /// Reads a song with darkRGB's own beat finder: mono samples at `rate`.
 pub fn analyse(samples: &[f32], rate: u32) -> SongAnalysis {
-    analyse_with(samples, rate, None, "darkrgb")
+    analyse_with(samples, rate, None, "darkrgb", None)
 }
+
+/// How far a beat finder's tempo may be from a known one and still be
+/// taken as agreeing with it.
+const KNOWN_AGREES: f32 = 0.04;
 
 /// Reads a song, taking the beats from `grid` when one is given (another
 /// beat finder's), or finding them with darkRGB's own.
-pub fn analyse_with(samples: &[f32], rate: u32, grid: Option<Grid>, method: &str) -> SongAnalysis {
+///
+/// `known_bpm`, when given, is the song's tempo as written down somewhere
+/// (its tag, a lookup, the user). It only settles which tempo the beats run
+/// at, which is what a finder most often gets wrong (half, double, two
+/// thirds); where they fall is still found in the sound. A grid that runs
+/// at another tempo is set aside and the beats are found again at the
+/// known one.
+pub fn analyse_with(
+    samples: &[f32],
+    rate: u32,
+    grid: Option<Grid>,
+    method: &str,
+    known_bpm: Option<f32>,
+) -> SongAnalysis {
+    let known_bpm = known_bpm.filter(|b| (MIN_BPM / 2.0..=MAX_BPM * 1.5).contains(b));
     let mut analyzer = Analyzer::new(rate);
     let step = analyzer.step_seconds();
     // The time each step's newest samples end at, less half a step.
@@ -185,9 +208,13 @@ pub fn analyse_with(samples: &[f32], rate: u32, grid: Option<Grid>, method: &str
     let time = |k: usize| first + k as f32 * step;
     let step_of = |t: f32| (((t - first) / step).round().max(0.0) as usize).min(strength.len().saturating_sub(1));
 
+    let grid = grid.filter(|g| match known_bpm {
+        Some(known) => median_bpm(&g.beats).is_some_and(|b| (b / known - 1.0).abs() <= KNOWN_AGREES),
+        None => true,
+    });
     let (beats, bars) = match grid {
         Some(g) => (g.beats, g.bars),
-        None => match song_tempo(&strength, 1.0 / step) {
+        None => match song_tempo(&strength, 1.0 / step, known_bpm) {
             // Weighting the bass more when placing beats was tried, and
             // found fewer of the reference beats (71% fell to 61% with
             // three times the weight), so all hits count alike.
@@ -201,13 +228,12 @@ pub fn analyse_with(samples: &[f32], rate: u32, grid: Option<Grid>, method: &str
             None => (Vec::new(), None),
         },
     };
-    let bpm = if beats.len() >= 2 {
-        // The median gap, so a few odd ones at the ends do not move it.
-        let mut gaps: Vec<f32> = beats.windows(2).map(|w| w[1] - w[0]).collect();
-        gaps.sort_by(f32::total_cmp);
-        60.0 / gaps[gaps.len() / 2]
-    } else {
-        0.0
+    let bpm = match (median_bpm(&beats), known_bpm) {
+        // The written tempo where the beats bear it out: it is exact where
+        // the beats are measured to a few milliseconds.
+        (Some(b), Some(known)) if (b / known - 1.0).abs() <= KNOWN_AGREES => known,
+        (Some(b), _) => b,
+        (None, _) => 0.0,
     };
     // Bars: as the finder says, or four beats each, starting where the
     // bass hits most of the four places.
@@ -239,6 +265,7 @@ pub fn analyse_with(samples: &[f32], rate: u32, grid: Option<Grid>, method: &str
         bars,
         energy: Vec::new(),
         parts: Vec::new(),
+        known_bpm: known_bpm.unwrap_or(0.0),
     };
     let busy: Vec<f32> = strength.clone();
     let (energy, parts) = parts_of(samples, rate, &out.bars, duration, |t0, t1| {
@@ -255,9 +282,23 @@ pub fn phase_number(phase: Phase) -> u8 {
     phase as u8
 }
 
+/// Beats a minute from the median gap between beats, so a few odd ones at
+/// the ends do not move it.
+fn median_bpm(beats: &[f32]) -> Option<f32> {
+    if beats.len() < 2 {
+        return None;
+    }
+    let mut gaps: Vec<f32> = beats.windows(2).map(|w| w[1] - w[0]).collect();
+    gaps.sort_by(f32::total_cmp);
+    let gap = gaps[gaps.len() / 2];
+    (gap > 0.0).then(|| 60.0 / gap)
+}
+
 /// The beat length in steps for the whole song, from how its onset
 /// strength repeats, favouring tempos near 125 as the live tracker does.
-fn song_tempo(strength: &[f32], step_rate: f32) -> Option<f32> {
+/// With a known tempo, only beat lengths within a few percent of it are
+/// looked at, and the song's sound picks the exact one.
+fn song_tempo(strength: &[f32], step_rate: f32, known_bpm: Option<f32>) -> Option<f32> {
     let len = strength.len();
     if len < (step_rate * 4.0) as usize {
         return None;
@@ -270,8 +311,16 @@ fn song_tempo(strength: &[f32], step_rate: f32) -> Option<f32> {
         }
         x[lag..].iter().zip(&x[..len - lag]).map(|(a, b)| a * b).sum::<f32>() / (len - lag) as f32
     };
-    let lag_min = (step_rate * 60.0 / MAX_BPM).floor().max(2.0) as usize;
-    let lag_max = ((step_rate * 60.0 / MIN_BPM).ceil() as usize).min(len / 4);
+    let (lag_min, lag_max) = match known_bpm {
+        Some(known) => (
+            (step_rate * 60.0 / (known * (1.0 + KNOWN_AGREES))).floor().max(2.0) as usize,
+            ((step_rate * 60.0 / (known * (1.0 - KNOWN_AGREES))).ceil() as usize).min(len / 4),
+        ),
+        None => (
+            (step_rate * 60.0 / MAX_BPM).floor().max(2.0) as usize,
+            ((step_rate * 60.0 / MIN_BPM).ceil() as usize).min(len / 4),
+        ),
+    };
     if lag_max <= lag_min {
         return None;
     }
@@ -285,7 +334,7 @@ fn song_tempo(strength: &[f32], step_rate: f32) -> Option<f32> {
     let scores: Vec<f32> = (lag_min..=lag_max)
         .map(|lag| {
             let bpm = 60.0 * step_rate / lag as f32;
-            let octaves = (bpm / PRIOR_CENTRE).log2();
+            let octaves = (bpm / known_bpm.unwrap_or(PRIOR_CENTRE)).log2();
             let prior = (-0.5 * (octaves / PRIOR_OCTAVES).powi(2)).exp();
             let comb: f32 = (1..=4)
                 .map(|k| if k == 1 { autocorr(lag) } else { peak_near(lag as f32 * k as f32) } / k as f32)
@@ -299,7 +348,8 @@ fn song_tempo(strength: &[f32], step_rate: f32) -> Option<f32> {
         .enumerate()
         .fold((0, f32::MIN), |acc, (i, s)| if s > acc.1 { (i, s) } else { acc });
     if best <= 0.0 {
-        return None;
+        // No beat in the sound near the known tempo: run at it as written.
+        return known_bpm.map(|known| step_rate * 60.0 / known);
     }
     let mut lag = (lag_min + best_i) as f32;
     if best_i > 0 && best_i + 1 < scores.len() {
@@ -454,5 +504,36 @@ mod tests {
             ..SongAnalysis::default()
         };
         assert!((song.tempo_at(22.0) - 100.0).abs() < 1.0, "{}", song.tempo_at(22.0));
+    }
+
+    #[test]
+    fn a_known_tempo_settles_the_level_and_sets_aside_a_grid_at_another() {
+        let rate = 22_050;
+        // Kicks on every beat at 140, with a softer hat between: read
+        // alone, a finder may take it at 70 or at 140.
+        let bpm = 140.0;
+        let song = drums(bpm, 30.0, rate);
+        for known in [140.0f32, 70.0] {
+            let read = analyse_with(&song, rate, None, "darkrgb", Some(known));
+            assert!((read.bpm / known - 1.0).abs() < 0.02, "{known}: read as {}", read.bpm);
+            assert_eq!(read.known_bpm, known);
+        }
+        // A grid at half the known tempo is not used.
+        let half = Grid {
+            beats: (0..30).map(|i| i as f32 * 60.0 / 70.0).collect(),
+            bars: None,
+        };
+        let read = analyse_with(&song, rate, Some(half), "beat_this", Some(140.0));
+        assert!((read.bpm - 140.0).abs() < 1.0, "{}", read.bpm);
+        // A grid that agrees is kept as it is, with the written tempo.
+        let agrees = Grid {
+            beats: (0..60).map(|i| 0.01 + i as f32 * 60.0 / 139.0).collect(),
+            bars: None,
+        };
+        let read = analyse_with(&song, rate, Some(agrees), "beat_this", Some(140.0));
+        assert_eq!(read.beats[0], 0.01);
+        assert_eq!(read.bpm, 140.0);
+        // No known tempo: the reading is as before.
+        assert_eq!(analyse(&song, rate).known_bpm, 0.0);
     }
 }

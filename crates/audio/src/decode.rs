@@ -6,7 +6,7 @@ use symphonia::core::codecs::{CODEC_TYPE_NULL, DecoderOptions};
 use symphonia::core::errors::Error;
 use symphonia::core::formats::FormatOptions;
 use symphonia::core::io::MediaSourceStream;
-use symphonia::core::meta::MetadataOptions;
+use symphonia::core::meta::{MetadataOptions, MetadataRevision, StandardTagKey};
 use symphonia::core::probe::Hint;
 
 /// The longest song read: half an hour.
@@ -16,6 +16,48 @@ pub const MAX_SECONDS: f32 = 1800.0;
 pub struct Decoded {
     pub rate: u32,
     pub samples: Vec<f32>,
+    pub tags: Tags,
+}
+
+/// What the file says about itself, where it says it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Tags {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    /// The tempo written in the file (ID3 `TBPM`, Vorbis `BPM`), if it is a
+    /// believable one.
+    pub bpm: Option<f32>,
+}
+
+impl Tags {
+    fn take(&mut self, revision: &MetadataRevision) {
+        for tag in revision.tags() {
+            let text = tag.value.to_string();
+            let text = text.trim();
+            if text.is_empty() {
+                continue;
+            }
+            match tag.std_key {
+                Some(StandardTagKey::TrackTitle) if self.title.is_none() => self.title = Some(text.to_string()),
+                Some(StandardTagKey::Artist) if self.artist.is_none() => self.artist = Some(text.to_string()),
+                Some(StandardTagKey::Bpm) if self.bpm.is_none() => self.bpm = tempo_of(text),
+                _ => {}
+            }
+        }
+    }
+}
+
+/// A written tempo, if it is one darkRGB could follow: "128", "127.9",
+/// "128 BPM". Zero and nonsense are taken as no tempo.
+pub fn tempo_of(text: &str) -> Option<f32> {
+    let number: String = text
+        .trim()
+        .chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.' || *c == ',')
+        .map(|c| if c == ',' { '.' } else { c })
+        .collect();
+    let bpm: f32 = number.parse().ok()?;
+    (40.0..=250.0).contains(&bpm).then_some(bpm)
 }
 
 /// Decodes a whole song. `extension` ("mp3", "flac") helps find its kind.
@@ -28,7 +70,15 @@ pub fn decode(bytes: Vec<u8>, extension: &str) -> Result<Decoded, String> {
     let probed = symphonia::default::get_probe()
         .format(&hint, source, &FormatOptions::default(), &MetadataOptions::default())
         .map_err(|e| format!("this kind of sound file cannot be read here ({e})"))?;
+    let mut tags = Tags::default();
+    let mut probed = probed;
+    if let Some(revision) = probed.metadata.get().as_ref().and_then(|m| m.current()) {
+        tags.take(revision);
+    }
     let mut format = probed.format;
+    if let Some(revision) = format.metadata().current() {
+        tags.take(revision);
+    }
     let track = format
         .tracks()
         .iter()
@@ -75,7 +125,7 @@ pub fn decode(bytes: Vec<u8>, extension: &str) -> Result<Decoded, String> {
     if rate == 0 || samples.is_empty() {
         return Err("the file has no sound in it".into());
     }
-    Ok(Decoded { rate, samples })
+    Ok(Decoded { rate, samples, tags })
 }
 
 #[cfg(test)]
@@ -116,5 +166,50 @@ mod tests {
         assert!((peak - 0.75 * 16000.0 / 32768.0).abs() < 0.01, "{peak}");
         assert!(decode(b"not a song at all".to_vec(), "mp3").is_err());
         assert!(decode(Vec::new(), "").is_err());
+        assert_eq!(d.tags, Tags::default());
+    }
+
+    #[test]
+    fn a_written_tempo_is_taken_only_when_it_is_believable() {
+        assert_eq!(tempo_of("128"), Some(128.0));
+        assert_eq!(tempo_of(" 127,9 BPM"), Some(127.9));
+        assert_eq!(tempo_of("0"), None);
+        assert_eq!(tempo_of("fast"), None);
+        assert_eq!(tempo_of("1280"), None);
+    }
+
+    /// An MP3 with an ID3 tag in front: the tag is read even though the
+    /// sound after it is not a real song.
+    #[test]
+    fn the_tempo_title_and_artist_are_read_from_an_id3_tag() {
+        fn frame(id: &[u8], text: &str) -> Vec<u8> {
+            let mut body = vec![3u8]; // UTF-8
+            body.extend_from_slice(text.as_bytes());
+            let mut out = id.to_vec();
+            out.extend_from_slice(&(body.len() as u32).to_be_bytes());
+            out.extend_from_slice(&[0, 0]);
+            out.extend(body);
+            out
+        }
+        let mut frames = frame(b"TIT2", "Night Drive");
+        frames.extend(frame(b"TPE1", "The Testers"));
+        frames.extend(frame(b"TBPM", "124"));
+        let size = frames.len() as u32;
+        let mut file = b"ID3\x04\x00\x00".to_vec();
+        file.extend(
+            [
+                (size >> 21) & 0x7f,
+                (size >> 14) & 0x7f,
+                (size >> 7) & 0x7f,
+                size & 0x7f,
+            ]
+            .map(|b| b as u8),
+        );
+        file.extend(frames);
+        file.extend(wav(22_050, 0.5));
+        let d = decode(file, "wav").unwrap();
+        assert_eq!(d.tags.title.as_deref(), Some("Night Drive"));
+        assert_eq!(d.tags.artist.as_deref(), Some("The Testers"));
+        assert_eq!(d.tags.bpm, Some(124.0));
     }
 }

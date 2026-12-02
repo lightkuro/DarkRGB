@@ -668,6 +668,7 @@ fn status_message(shared: &Shared, here: &Here) -> String {
         "screen": darkrgb_core::screen::latest().is_some(),
         "update": shared.update_status(),
         "beat_finder": shared.beat_finder_status(),
+        "tempo_lookup": shared.tempo_lookup_status(),
     })
     .to_string()
 }
@@ -797,6 +798,10 @@ fn handle(
     ) && !local
     {
         let refusal = "darkRGB can only be updated from the computer it runs on";
+        return result_message(id.as_ref(), Err(refusal.into()));
+    }
+    if matches!(command, Command::LookUpTempo { .. } | Command::SetTempoKey { .. }) && !local {
+        let refusal = "tempos can only be looked up from the computer darkRGB runs on";
         return result_message(id.as_ref(), Err(refusal.into()));
     }
     if let Command::Trigger { binding, down } = command {

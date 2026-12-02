@@ -51,6 +51,10 @@ pub struct Saved {
     /// "beat_this".
     #[serde(default = "own_finder")]
     pub beat_finder: String,
+    /// The user's own key for looking tempos up at GetSongBPM; empty if
+    /// none. Kept here only, and never sent to clients.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub tempo_key: String,
 }
 
 fn own_finder() -> String {
@@ -94,6 +98,7 @@ impl Default for Saved {
             music: Vec::new(),
             check_updates: true,
             beat_finder: own_finder(),
+            tempo_key: String::new(),
         }
     }
 }

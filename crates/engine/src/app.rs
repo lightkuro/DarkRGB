@@ -226,6 +226,8 @@ pub struct Shared {
     pub update: Mutex<crate::update::Updater>,
     /// Fetching the optional beat finder.
     pub(crate) finder: Mutex<crate::beat_this::FinderStatus>,
+    /// How tempo lookups reach GetSongBPM; replaced in tests.
+    pub(crate) tempo_getter: Mutex<crate::tempo_lookup::Getter>,
     /// Set when darkRGB should close itself, as after an update.
     quit: (Mutex<bool>, std::sync::Condvar),
     pub live_rev: watch::Sender<u64>,
@@ -272,6 +274,7 @@ impl Shared {
             music: Mutex::new(crate::music::Music::default()),
             update: Mutex::new(crate::update::Updater::default()),
             finder: Mutex::new(crate::beat_this::FinderStatus::default()),
+            tempo_getter: Mutex::new(std::sync::Arc::new(crate::tempo_lookup::get)),
             quit: (Mutex::new(false), std::sync::Condvar::new()),
             started: Instant::now(),
         })
@@ -427,6 +430,9 @@ impl Shared {
             | Command::RemoveTrack { .. }
             | Command::MoveTrack { .. } => return self.player_command(command),
             Command::SetBeatFinder { finder } => return self.set_beat_finder(finder),
+            Command::SetTrackTempo { file, bpm } => return self.set_track_tempo(file, *bpm),
+            Command::LookUpTempo { file } => return self.look_up_tempo(file),
+            Command::SetTempoKey { key } => return self.set_tempo_key(key),
             Command::InstallBeatFinder => return self.install_beat_finder(),
             Command::CheckUpdate => {
                 if let Some(me) = self.me.upgrade() {
@@ -2961,6 +2967,84 @@ mod tests {
         shared.execute(&Command::RemoveTrack { file: file.clone() }).unwrap();
         assert!(shared.tracks().is_empty());
         assert_eq!(shared.player_status().current, None);
+    }
+
+    #[test]
+    fn a_tempo_set_or_looked_up_settles_the_level_the_song_is_read_at() {
+        let (shared, library) = with_library("tempo");
+        let file = shared
+            .add_track("The Testers - Kick loop.wav", &kick_wav(20.0))
+            .unwrap();
+        let wait = |done: &dyn Fn() -> bool| {
+            for _ in 0..200 {
+                if done() {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            panic!("waited too long");
+        };
+        wait(&|| shared.tracks()[0].bpm > 0.0);
+        assert!((shared.tracks()[0].bpm - 120.0).abs() < 2.0);
+
+        // Set by hand at half: the kicks still fall on beats, so it holds.
+        let set = |bpm| Command::SetTrackTempo {
+            file: file.clone(),
+            bpm,
+        };
+        shared.execute(&set(Some(60.0))).unwrap();
+        wait(&|| (shared.tracks()[0].bpm - 60.0).abs() < 1.0);
+        assert_eq!(shared.tracks()[0].known_bpm(), Some((60.0, "you")));
+        assert!(shared.execute(&set(Some(500.0))).is_err());
+        shared.execute(&set(None)).unwrap();
+        wait(&|| (shared.tracks()[0].bpm - 120.0).abs() < 2.0);
+        assert_eq!(shared.tracks()[0].known_bpm(), None);
+
+        // Looked up: not without a key, and the key is kept but never told.
+        let look = Command::LookUpTempo { file: file.clone() };
+        assert!(shared.execute(&look).is_err());
+        assert!(
+            shared
+                .execute(&Command::SetTempoKey {
+                    key: "two words".into()
+                })
+                .is_err()
+        );
+        shared.execute(&Command::SetTempoKey { key: "my-key".into() }).unwrap();
+        assert_eq!(library.load_saved().tempo_key, "my-key");
+        assert_eq!(shared.tempo_lookup_status()["has_key"], true);
+        assert!(!shared.tempo_lookup_status().to_string().contains("my-key"));
+        let asked = Arc::new(Mutex::new(Vec::<String>::new()));
+        let log = asked.clone();
+        *shared.tempo_getter.lock().unwrap() = Arc::new(move |url: &str| {
+            log.lock().unwrap().push(url.to_string());
+            Ok(r#"{"search":[{"id":"k1","title":"Kick loop","tempo":"60","uri":"https://getsongbpm.com/song/kick-loop/k1","artist":{"name":"The Testers"}}]}"#.into())
+        });
+        shared.execute(&look).unwrap();
+        wait(&|| shared.player_status().lookup_note.is_some());
+        let note = shared.player_status().lookup_note.unwrap();
+        assert!(note.ok, "{note:?}");
+        let track = shared.tracks()[0].clone();
+        assert_eq!(track.known_bpm(), Some((60.0, "lookup")));
+        assert_eq!(
+            track.found_at.as_deref(),
+            Some("https://getsongbpm.com/song/kick-loop/k1")
+        );
+        assert!(
+            asked.lock().unwrap()[0].contains("api_key=my-key"),
+            "{:?}",
+            asked.lock().unwrap()
+        );
+        assert!(
+            asked.lock().unwrap()[0].contains("artist%3AThe%20Testers"),
+            "from the song's name"
+        );
+        wait(&|| (shared.tracks()[0].bpm - 60.0).abs() < 1.0);
+        // A tempo set by hand comes before the one looked up.
+        shared.execute(&set(Some(120.0))).unwrap();
+        assert_eq!(shared.tracks()[0].known_bpm(), Some((120.0, "you")));
+        shared.execute(&Command::SetTempoKey { key: String::new() }).unwrap();
+        assert_eq!(shared.tempo_lookup_status()["has_key"], false);
     }
 
     #[test]
