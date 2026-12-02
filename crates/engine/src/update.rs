@@ -250,10 +250,15 @@ pub fn download(
     dir: &Path,
     progress: impl Fn(u64, u64),
 ) -> Result<PathBuf, String> {
+    // The file must carry the release's own version, so a stray file from
+    // another version attached to the release is never taken.
+    let version = Version::parse(&release.tag_name)
+        .map(|v| v.to_string())
+        .ok_or("the release has no version number")?;
     let asset = release
         .assets
         .iter()
-        .find(|a| install.wants(&a.name))
+        .find(|a| install.wants(&a.name) && a.name.contains(&version))
         .ok_or("this release has no file for this kind of install")?;
     let sums = release
         .assets
@@ -467,6 +472,7 @@ mod tests {
                 "body": "Everything is better.",
                 "html_url": format!("{base}/page"),
                 "assets": [
+                    { "name": "darkRGB_98.0.0_amd64.AppImage", "browser_download_url": format!("{base}/stale"), "size": 3 },
                     { "name": "darkRGB_99.0.0_amd64.AppImage", "browser_download_url": format!("{base}/app"), "size": new_build.len() },
                     { "name": "SHA256SUMS.txt", "browser_download_url": format!("{base}/sums"), "size": 10 }
                 ]
@@ -519,8 +525,8 @@ mod tests {
             ),
         ]);
         let mut bad = release.clone();
-        bad.assets[0].browser_download_url = format!("{bad_base}/app");
-        bad.assets[1].browser_download_url = format!("{bad_base}/sums");
+        bad.assets[1].browser_download_url = format!("{bad_base}/app");
+        bad.assets[2].browser_download_url = format!("{bad_base}/sums");
         let err = download(&bad, Install::AppImage, &dir.join("bad"), |_, _| {}).unwrap_err();
         assert!(err.contains("checksum"), "{err}");
         assert!(!dir.join("bad").join("darkRGB_99.0.0_amd64.AppImage").exists());

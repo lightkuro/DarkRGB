@@ -5,6 +5,7 @@
 - The music player is easier to find: the top bar's button now reads **Music**, in every view, and the
   Live view has a **Music** panel of its own with the songs and all the controls. Shows whose Live view
   was arranged by hand can add it under Customize, "Add a panel".
+- The update button only ever takes the file made for the version it is updating to.
 
 ## 0.13.0
 
