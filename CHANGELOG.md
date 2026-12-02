@@ -1,5 +1,11 @@
 # What's new
 
+## 0.13.1
+
+- The music player is easier to find: the top bar's button now reads **Music**, in every view, and the
+  Live view has a **Music** panel of its own with the songs and all the controls. Shows whose Live view
+  was arranged by hand can add it under Customize, "Add a panel".
+
 ## 0.13.0
 
 - **A music player.** The new button at the top opens it. Add songs from this computer (MP3, WAV, OGG,

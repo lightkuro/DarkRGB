@@ -4959,3 +4959,42 @@ input.number {
   cursor: pointer;
   white-space: nowrap;
 }
+
+.music-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line, #2a2e37);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.music-open:hover,
+.music-open.active {
+  border-color: var(--accent, #f5a623);
+  color: var(--accent, #f5a623);
+}
+.music-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.music-body.dragging {
+  outline: 2px dashed var(--accent, #f5a623);
+  outline-offset: 4px;
+  border-radius: 8px;
+}
+.music-group .music-list {
+  max-height: 260px;
+  overflow-y: auto;
+}
+@media (max-width: 1600px) {
+  .music-mini.has-song .music-label {
+    display: none;
+  }
+}

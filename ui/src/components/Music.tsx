@@ -56,16 +56,16 @@ export function MusicButton() {
   const open = useMusicOpen();
   const current = tracks.find((t) => t.file === player?.current);
   return (
-    <div className="music-mini">
+    <div className={`music-mini${current ? " has-song" : ""}`}>
       <button
         type="button"
-        className={`icon-button${open ? " active" : ""}`}
+        className={`music-open${open ? " active" : ""}`}
         aria-label="Music player"
         aria-expanded={open}
         title="Music player: play songs here, and the lights hear them directly"
         onClick={() => musicOpen.set(!open)}
       >
-        <ListMusic size={17} />
+        <ListMusic size={16} aria-hidden /> <span className="music-label">Music</span>
       </button>
       {current && player && (
         <>
@@ -131,8 +131,8 @@ function Progress({ track, playing }: { track: Track | undefined; playing: boole
   );
 }
 
-export function MusicPanel() {
-  const open = useMusicOpen();
+/** The player itself: what plays, its controls, and the songs. */
+export function PlayerBody({ inLive = false }: { inLive?: boolean }) {
   const live = useLive();
   const player = live.player;
   const tracks = useLibrary().music ?? [];
@@ -142,13 +142,6 @@ export function MusicPanel() {
   const [busy, setBusy] = useState(0);
   const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: KeyboardEvent) => e.key === "Escape" && musicOpen.set(false);
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [open]);
-  if (!open) return null;
 
   const here = status?.remote ? status.remote.local : true;
   const current = tracks.find((t) => t.file === player?.current);
@@ -174,9 +167,7 @@ export function MusicPanel() {
 
   return (
     <div
-      className={`music-panel${dragging ? " dragging" : ""}`}
-      role="dialog"
-      aria-label="Music player"
+      className={`music-body${dragging ? " dragging" : ""}${inLive ? " in-live" : ""}`}
       onDragOver={(e) => {
         if (Array.from(e.dataTransfer.types).includes("Files")) {
           e.preventDefault();
@@ -190,15 +181,6 @@ export function MusicPanel() {
         void add(Array.from(e.dataTransfer.files));
       }}
     >
-      <div className="music-head">
-        <h2>
-          <ListMusic size={16} aria-hidden /> Music
-        </h2>
-        <button type="button" className="icon-button" aria-label="Close" onClick={() => musicOpen.set(false)}>
-          <X size={16} />
-        </button>
-      </div>
-
       <div className="music-now">
         <strong className="music-now-title">{current?.name ?? (tracks.length ? "Nothing playing" : "No songs yet")}</strong>
         <Progress track={current} playing={!!player?.playing} />
@@ -347,6 +329,31 @@ export function MusicPanel() {
           get its exact beat instead of guessing it from the speakers.
         </p>
       )}
+    </div>
+  );
+}
+
+/** The player as a panel that opens from the top bar, over any view. */
+export function MusicPanel() {
+  const open = useMusicOpen();
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: KeyboardEvent) => e.key === "Escape" && musicOpen.set(false);
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [open]);
+  if (!open) return null;
+  return (
+    <div className="music-panel" role="dialog" aria-label="Music player">
+      <div className="music-head">
+        <h2>
+          <ListMusic size={16} aria-hidden /> Music
+        </h2>
+        <button type="button" className="icon-button" aria-label="Close" onClick={() => musicOpen.set(false)}>
+          <X size={16} />
+        </button>
+      </div>
+      <PlayerBody />
     </div>
   );
 }

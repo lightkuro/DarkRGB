@@ -29,7 +29,7 @@ Or start blank. The kind of show only decides what it begins with; everything ca
 
 ## Status
 
-Version 0.13.0. Audio-reactive mode and live control are both complete enough to run a show with:
+Version 0.13.1. Audio-reactive mode and live control are both complete enough to run a show with:
 forty-nine ready-made scenes and four sets of six for kinds of music, sixty-four effects (twenty-three of
 them LedFx's own), pads, keys and MIDI controllers, autopilot, any slider tied to the music, and undo. The
 timeline plays, records and edits, and has not yet been used for a whole show by anyone.

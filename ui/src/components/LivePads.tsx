@@ -5,6 +5,7 @@
 // "Customize" turns the pads into things to set up instead of press:
 // give one a key, choose what a press does, reorder, add and remove.
 
+import { PlayerBody } from "./Music";
 import {
   Activity,
   ArrowLeft,
@@ -567,13 +568,14 @@ const STEPPING: Action[] = [
 /** The panels the Live view is made of, as the engine names them. */
 const PANELS: { id: string; name: string; about: string }[] = [
   { id: "faders", name: "Faders and switches", about: "Speed, sound sensitivity, autopilot, the flash limit and the faders effects follow" },
+  { id: "music", name: "Music", about: "The music player: play songs, with the lights hearing them directly" },
   { id: "scenes", name: "Scenes", about: "A pad for each scene" },
   { id: "next", name: "Next scene", about: "Step through the scenes: in order, or to the next one for a quiet, in-between or big part" },
   { id: "pads", name: "Effects and lights", about: "Pads for effects, folders, groups of lights and colours, in groups of your own" },
   { id: "show", name: "Show", about: "Blackout, tap the tempo, fire a beat, freeze" },
   { id: "song", name: "The song right now", about: "What is heard: the tempo, how big this part of the song is, and the note" },
 ];
-const USUAL_PANELS = ["faders", "scenes", "next", "pads", "show"];
+const USUAL_PANELS = ["faders", "music", "scenes", "next", "pads", "show"];
 const NOTE_NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 
 /** What the engine hears, looked at a few times a second. */
@@ -1076,6 +1078,13 @@ export function LivePads() {
             />
           ))}
         </div>
+      </div>
+            );
+          case "music":
+            return (
+      <div className="pad-group music-group" key="music">
+        {head("music")}
+        <PlayerBody inLive />
       </div>
             );
           case "song":

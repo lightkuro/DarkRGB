@@ -5315,7 +5315,7 @@ mod tests {
                 75 => Command::ArrangeLive {
                     panels: (0..r.next() % 5)
                         .map(|_| {
-                            ["scenes", "pads", "song", "faders", "nope", "next"][r.next() as usize % 6].to_string()
+                            ["scenes", "pads", "song", "faders", "nope", "next", "music"][r.next() as usize % 7].to_string()
                         })
                         .collect(),
                 },

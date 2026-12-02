@@ -634,9 +634,9 @@ pub struct Binding {
 
 /// The panels the Live view is made of, in the order it shows them when
 /// the show has not arranged them itself. The last is there to be added.
-pub const LIVE_PANELS: [&str; 6] = ["faders", "scenes", "next", "pads", "show", "song"];
+pub const LIVE_PANELS: [&str; 7] = ["faders", "music", "scenes", "next", "pads", "show", "song"];
 /// The ones a show starts with.
-pub const DEFAULT_LIVE_PANELS: usize = 5;
+pub const DEFAULT_LIVE_PANELS: usize = 6;
 /// The longest a group of pads can be called.
 pub const MAX_SECTION_NAME: usize = 24;
 
