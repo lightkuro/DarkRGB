@@ -173,8 +173,7 @@ before they exist, and help built in.
 
 ## 0.8.0
 
-A beat that holds, tools that work on any pattern, and outputs that look after the hardware. Most of this
-round answers an outside review of 0.6.0; see [docs/roadmap.md](docs/roadmap.md).
+A beat that holds, tools that work on any pattern, and outputs that look after the hardware.
 
 - The beat keeps going. When the drums drop out for a breakdown the tempo is held from memory, for up to
   sixteen bars, and picked up again when they return. The pause before a drop is counted through.

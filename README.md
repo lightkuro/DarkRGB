@@ -34,28 +34,10 @@ forty-nine ready-made scenes and four sets of six for kinds of music, sixty-four
 them LedFx's own), pads, keys and MIDI controllers, autopilot, any slider tied to the music, and undo. The
 timeline plays, records and edits, and has not yet been used for a whole show by anyone.
 
-**Nothing here has yet met real LEDs.** Every device check so far used simulated devices. Real music has
-now been used: fifteen Creative Commons songs by Kevin MacLeod (incompetech.com) tuned the tempo finding
-(right 77% of the time, 82% counting half or double time) and every new scene was watched against one.
-An outside review of 0.6.0 put real hardware first among its concerns; see [docs/roadmap.md](docs/roadmap.md).
-
-| | Linux | Windows |
-|---|---|---|
-| Automated tests | pass | pass in CI (first time on current code, 2026-11-13) |
-| System audio with no setup | works (PulseAudio and PipeWire, tested with virtual speakers) | works (checked on one Windows PC) |
-| The app window | works, keys included (tested under a virtual display) | built by CI; not yet opened by anyone since 0.2.0 |
-| Real WLED hardware | not yet tried | not yet tried |
-| sACN and Art-Net | packets checked against the standards and received by a test program; no real controller yet | the same code; not yet run |
-| MIDI controllers | built, and its message handling tested; not yet tried with a real controller | the same |
-| Installers | `.deb` and AppImage build | the setup program builds in CI (4 MB); not yet installed by anyone |
-| Power limit, colour order, delay, smoother dimming | checked against a test receiver | the same code; not yet run |
-| Timeline | plays against a song in a browser and in the app window; recording and editing checked | not yet run |
-| Music player | plays in a browser, the lights hear the song from the file; checked with real songs | not yet run |
-| Update button | an AppImage swapped and restarted in the app window, against a stand-in release | the setup program path not yet run |
-
-The song-energy tracking and the drop detection have met few real songs so far, so expect them to need
-tuning. Some songs still trip the beat: it can sit on the off-beat, and a fast song can be read at two
-thirds of its speed. See [docs/roadmap.md](docs/roadmap.md) for the details.
+**Not yet tried with real LEDs.** Every device check so far used stand-ins written from each protocol.
+Beat finding has been measured on real songs and is right for most; some songs still trip it (it can sit
+on the off-beat, and a fast song can be read at two thirds of its speed). What has been tried on Linux and
+Windows, and what has not, is in [docs/roadmap.md](docs/roadmap.md).
 
 **Flashing lights.** Fast flashing can trigger seizures in people with photosensitive epilepsy. Each show has
 a flash limit that holds flashing to three a second: strobes slow down to that, and anything else that
@@ -223,13 +205,20 @@ A picture on a matrix, and adding a pixel controller that is not WLED:
 
 ## Try it
 
-Published versions will be on the [Releases page](../../releases): a setup program for Windows, a `.deb` and
-an AppImage for Linux, and the plain programs for both. None has been published yet.
+Download the newest version from the [Releases page](../../releases/latest):
 
-Until then, builds for Windows and Linux are attached to runs of the [CI workflow](../../actions/workflows/ci.yml):
-open the latest run and download the installers or the plain programs for your system. Downloads are named
-with the version and build number, which the app also shows in its bottom corner. Builds are started by hand
-("Run workflow" on that page), not on every push, and downloads are kept for a week.
+| Your system | File |
+|---|---|
+| Windows 10 or 11 | `darkRGB_<version>_x64-setup.exe`, the setup program |
+| Linux (Debian, Ubuntu, Mint and the like) | `darkRGB_<version>_amd64.deb` |
+| Any other Linux | `darkRGB_<version>_amd64.AppImage`: make it runnable and open it |
+| Either, without installing | the `-portable` zip or tar.gz, holding the two programs below |
+
+`SHA256SUMS.txt` lists each file's checksum. Once installed, darkRGB tells you when a newer version is out
+and updates itself when you press "Update to…" (Settings, About, has the same).
+
+Builds between releases are attached to runs of the [CI workflow](../../actions/workflows/ci.yml) for a
+week.
 
 | Program | What it is |
 |---|---|
@@ -303,7 +292,7 @@ docs/            research, architecture, roadmap
 - [SECURITY.md](SECURITY.md): what the program exposes on a network, and how to report a problem.
 - [docs/research.md](docs/research.md): what xLights, Vixen and LedFx do well, where they hurt, and the gap.
 - [docs/architecture.md](docs/architecture.md): the stack and the core design.
-- [docs/roadmap.md](docs/roadmap.md): what is proven, what comes next, open decisions.
+- [docs/roadmap.md](docs/roadmap.md): where each part stands, what has been tried, what comes next.
 - [CHANGELOG.md](CHANGELOG.md): what's new in each version.
 
 ## Thanks

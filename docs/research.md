@@ -105,15 +105,14 @@ only some channels.
   [Troubleshooting](https://ledfx.readthedocs.io/en/latest/trouble.html)
 - No timeline, and limited manual performance control.
 
-**Compared with darkRGB 0.11.0 (2026-11-17)**
+**Compared with darkRGB**
 
-The owner asked for the gap to be closed where it could be, with leave to adapt a feature or leave one
-out as long as it was said which. This is that list. It was first drawn up for 0.10.0 on 2026-11-16 from
+What LedFx has, and whether darkRGB took it as it is, changed it, or left it out, and why. Drawn up from
 LedFx's documentation for virtuals and its documentation index; the effect settings and device list are
-from an earlier reading of its source and were not re-checked.
+from an earlier reading of its source.
 [Virtuals](https://docs.ledfx.app/en/latest/howto/virtuals.html), [index](https://docs.ledfx.app/en/latest/)
 
-| LedFx has | darkRGB 0.11.0 | Taken as it is, changed, or left out |
+| LedFx has | darkRGB | Taken as it is, changed, or left out |
 |---|---|---|
 | A virtual made of segments: any pixel range of any device, each flippable and reorderable | A strip cut into zones, by LEDs or by percent, each a light of its own; any lights grouped | Changed. A zone is a run of one device. Pieces are not reordered inside one light: place and group the zones on the stage instead. |
 | Mapping: span or copy | Across the stage, on each light, or end to end | Taken, and one added: by position on the stage. |
@@ -128,16 +127,16 @@ from an earlier reading of its source and were not re-checked.
 | Pitch detection, with methods to choose | The note that stands out, as a place in the octave, for effects and for any slider to follow | Changed. One method, no choice of method: which octave is not reported, only which note. |
 | Melbank and onset settings | Fixed analysis | Left out. The analysis here sets itself; settings for it would be a way to get it wrong. Sensitivity and each effect's band remain. |
 | Devices: WLED, E1.31, Art-Net, DDP, OpenRGB, Nanoleaf, LIFX, Hue, Govee, serial, Launchpad and more | WLED (DDP), sACN (E1.31), Art-Net, OpenRGB, serial (Adalight, from 0.12.0) | OpenRGB taken, from its published protocol, tested against a stand-in and not yet against OpenRGB itself. Serial strips taken in 0.12.0, checked against a stand-in port. Left out for now: Nanoleaf, LIFX, Hue and Govee (each needs its maker's pairing and a device to check against; most light as one colour or a few panels, not as pixels), Launchpad as a display. |
-| Integrations: Spotify, QLC+, Home Assistant, MQTT; a REST API | A WebSocket API and a phone remote | Left out. Home Assistant and MQTT are put off at the owner's word. Spotify needs a paid account and keys; the timeline against a song file does that job here. QLC+ is for people with DMX fixtures. |
+| Integrations: Spotify, QLC+, Home Assistant, MQTT; a REST API | A WebSocket API and a phone remote | Left out for now. Home Assistant and MQTT may come later. Spotify needs a paid account and keys; the timeline against a song file does that job here. QLC+ is for people with DMX fixtures. |
 | Playlists of scenes | Autopilot, sets of scenes, Next by kind or by the song, and a timeline | Changed. |
-| Runs on a Raspberry Pi and macOS | Windows and Linux, x86-64 | Left out at the owner's word ("windows and linux is fine for now"). |
+| Runs on a Raspberry Pi and macOS | Windows and Linux, x86-64 | Left out for now: Windows and Linux first. |
 | Audio from another device over the network (Sendspin) | The computer's own sound, or any input | Left out. |
 | Copying the screen's colours | Screen colours (0.12.0): edges, across, one colour, or the picture | Changed. The window, or any browser on the same computer, shares the screen through the browser's own prompt and sends a small picture; no native capture code for each system. The app's window on Linux may not offer sharing; a browser does. |
 
-**What 0.12.0 changed (2026-11-17)**
+**LedFx's own effects in darkRGB**
 
 LedFx and darkRGB are both under the GPL-3.0, so LedFx's code may be used here as long as the whole stays
-under the GPL and LedFx is credited. The owner asked for its actual effects. Twenty-three effects and
+under the GPL and LedFx is credited. Since 0.12.0, twenty-three effects and
 thirteen gradients were translated from its Python into Rust (`crates/core/src/ledfx_effects.rs`, whose
 header credits LedFx and lists the changes): Energy, Scroll, Wavelength, Power, Rain, Bands, Blocks,
 Magnitude, Pitch Spectrum, Spectrum, Bar, Multicolor Bar, BPM Strobe, Strobe, Scan, Energy 2, Melt,
