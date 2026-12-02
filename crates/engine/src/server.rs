@@ -86,6 +86,10 @@ fn router(shared: Arc<Shared>, access: Access) -> Router {
         )
         .route("/api/song/{file}", get(song_download))
         .route(
+            "/api/music",
+            post(music_upload).layer(DefaultBodyLimit::max(MAX_SONG_BYTES)),
+        )
+        .route(
             "/api/movie",
             post(movie_upload).layer(DefaultBodyLimit::max(crate::media::MAX_UPLOAD_BYTES)),
         )
@@ -147,6 +151,29 @@ async fn song_upload(
         .unwrap_or_else(|_| Err("the song could not be kept".into()));
     match outcome {
         Ok(note) => json_response(StatusCode::OK, json!({ "ok": true, "note": note })),
+        Err(error) => json_response(StatusCode::BAD_REQUEST, json!({ "ok": false, "error": error })),
+    }
+}
+
+/// Takes a song for the music player. Checked as a timeline song is.
+async fn music_upload(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Query(query): Query<std::collections::HashMap<String, String>>,
+    body: Bytes,
+) -> Response {
+    let asked_here = allowed(&headers, &state.access) && headers.get(header::ORIGIN).is_some();
+    if !asked_here || !may_control(&headers, peer, &state.access) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let name = query.get("name").cloned().unwrap_or_default();
+    let shared = state.shared.clone();
+    let outcome = tokio::task::spawn_blocking(move || shared.add_track(&name, &body))
+        .await
+        .unwrap_or_else(|_| Err("the song could not be kept".into()));
+    match outcome {
+        Ok(file) => json_response(StatusCode::OK, json!({ "ok": true, "file": file })),
         Err(error) => json_response(StatusCode::BAD_REQUEST, json!({ "ok": false, "error": error })),
     }
 }
@@ -562,6 +589,10 @@ fn live_message(shared: &Shared) -> String {
     let mut value = serde_json::to_value(shared.live.lock().unwrap().status()).unwrap_or(Value::Null);
     if let Value::Object(map) = &mut value {
         map.insert("type".into(), "live".into());
+        map.insert(
+            "player".into(),
+            serde_json::to_value(shared.player_status()).unwrap_or(Value::Null),
+        );
     }
     value.to_string()
 }

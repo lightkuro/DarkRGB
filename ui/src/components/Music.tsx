@@ -1,0 +1,352 @@
+// The music player: a button in the top bar that shows what is playing,
+// and a panel with the songs, the controls and where to add more.
+
+import {
+  ArrowDown,
+  ArrowUp,
+  ListMusic,
+  Pause,
+  Play,
+  Plus,
+  Repeat,
+  Repeat1,
+  Shuffle,
+  SkipBack,
+  SkipForward,
+  Trash2,
+  Volume2,
+  X,
+} from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { engine, Store, useLibrary, useLive, useStatus, type Repeat as RepeatMode, type Track } from "../engine";
+import { addSongs, localPosition, unblock, useBlocked, useVolume, volumePref } from "../musicPlayer";
+import { openMenu, SEPARATOR } from "./ContextMenu";
+import { Switch } from "./ui";
+
+export const musicOpen = new Store(false);
+const useMusicOpen = () => useSyncExternalStore(musicOpen.subscribe, musicOpen.get);
+
+const clock = (s: number) => {
+  if (!Number.isFinite(s) || s <= 0) return "0:00";
+  const m = Math.floor(s / 60);
+  return `${m}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+};
+
+const REPEAT_NEXT: Record<RepeatMode, RepeatMode> = { all: "one", one: "off", off: "all" };
+const REPEAT_SAYS: Record<RepeatMode, string> = {
+  all: "Repeat: the whole list. Click for one song.",
+  one: "Repeat: this song. Click to stop at the end of the list.",
+  off: "Stops after the last song. Click to repeat the list.",
+};
+
+/** Redraws a few times a second while something plays. */
+function useTicking(on: boolean): void {
+  const [, set] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    const t = window.setInterval(() => set((n) => n + 1), 250);
+    return () => window.clearInterval(t);
+  }, [on]);
+}
+
+/** The top bar's part: a button, and the song playing with its controls. */
+export function MusicButton() {
+  const player = useLive().player;
+  const tracks = useLibrary().music ?? [];
+  const open = useMusicOpen();
+  const current = tracks.find((t) => t.file === player?.current);
+  return (
+    <div className="music-mini">
+      <button
+        type="button"
+        className={`icon-button${open ? " active" : ""}`}
+        aria-label="Music player"
+        aria-expanded={open}
+        title="Music player: play songs here, and the lights hear them directly"
+        onClick={() => musicOpen.set(!open)}
+      >
+        <ListMusic size={17} />
+      </button>
+      {current && player && (
+        <>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={player.playing ? "Pause" : "Play"}
+            onClick={() => engine.send({ type: player.playing ? "player_pause" : "player_resume" })}
+          >
+            {player.playing ? <Pause size={15} /> : <Play size={15} />}
+          </button>
+          <button type="button" className="music-title" title={current.name} onClick={() => musicOpen.set(!open)}>
+            {current.name}
+          </button>
+          <button type="button" className="icon-button" aria-label="Next song" onClick={() => engine.send({ type: "player_next" })}>
+            <SkipForward size={15} />
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Where the song is, drawn as a bar that can be clicked or dragged. */
+function Progress({ track, playing }: { track: Track | undefined; playing: boolean }) {
+  useTicking(playing);
+  const ref = useRef<HTMLDivElement>(null);
+  const length = track?.seconds ?? 0;
+  const at = Math.min(length || Infinity, localPosition() ?? engine.songPosition());
+  const seek = (clientX: number) => {
+    const box = ref.current?.getBoundingClientRect();
+    if (!box || !length) return;
+    const position = Math.max(0, Math.min(1, (clientX - box.left) / box.width)) * length;
+    engine.send({ type: "player_seek", position });
+  };
+  return (
+    <div className="music-progress">
+      <span>{clock(at)}</span>
+      <div
+        ref={ref}
+        className="music-bar"
+        role="slider"
+        aria-label="Place in the song"
+        aria-valuemin={0}
+        aria-valuemax={Math.round(length)}
+        aria-valuenow={Math.round(at)}
+        tabIndex={0}
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          seek(e.clientX);
+        }}
+        onPointerMove={(e) => e.buttons === 1 && seek(e.clientX)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowRight") engine.send({ type: "player_seek", position: at + 5 });
+          if (e.key === "ArrowLeft") engine.send({ type: "player_seek", position: Math.max(0, at - 5) });
+          e.stopPropagation();
+        }}
+      >
+        <div className="music-bar-fill" style={{ width: length ? `${(100 * at) / length}%` : "0%" }} />
+      </div>
+      <span>{clock(length)}</span>
+    </div>
+  );
+}
+
+export function MusicPanel() {
+  const open = useMusicOpen();
+  const live = useLive();
+  const player = live.player;
+  const tracks = useLibrary().music ?? [];
+  const status = useStatus();
+  const volume = useVolume();
+  const blocked = useBlocked();
+  const [busy, setBusy] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: KeyboardEvent) => e.key === "Escape" && musicOpen.set(false);
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [open]);
+  if (!open) return null;
+
+  const here = status?.remote ? status.remote.local : true;
+  const current = tracks.find((t) => t.file === player?.current);
+  const add = async (files: File[]) => {
+    const songs = files.filter((f) => f.type.startsWith("audio/") || /\.(mp3|wav|ogg|oga|flac|m4a|aac|opus|webm)$/i.test(f.name));
+    if (songs.length === 0) {
+      engine.toast("error", "Those do not look like songs. MP3, WAV, OGG, FLAC and M4A work.");
+      return;
+    }
+    setBusy((n) => n + songs.length);
+    const results = await addSongs(songs);
+    setBusy((n) => n - songs.length);
+    const failed = results.filter((r) => !r.ok);
+    if (failed.length) engine.toast("error", failed[0]?.error ?? "A song could not be added.");
+  };
+  const listening = !player?.listen
+    ? "The lights hear the computer's sound, as for any other music."
+    : player.reading === player.current && player.current
+      ? "Reading the song… the lights hear the computer's sound until it is read."
+      : player.direct
+        ? `The lights hear the song itself${current?.bpm ? `, with its beat found over the whole song (${Math.round(current.bpm)} a minute)` : ""}.`
+        : "The lights will hear the song itself while it plays.";
+
+  return (
+    <div
+      className={`music-panel${dragging ? " dragging" : ""}`}
+      role="dialog"
+      aria-label="Music player"
+      onDragOver={(e) => {
+        if (Array.from(e.dataTransfer.types).includes("Files")) {
+          e.preventDefault();
+          setDragging(true);
+        }
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        void add(Array.from(e.dataTransfer.files));
+      }}
+    >
+      <div className="music-head">
+        <h2>
+          <ListMusic size={16} aria-hidden /> Music
+        </h2>
+        <button type="button" className="icon-button" aria-label="Close" onClick={() => musicOpen.set(false)}>
+          <X size={16} />
+        </button>
+      </div>
+
+      <div className="music-now">
+        <strong className="music-now-title">{current?.name ?? (tracks.length ? "Nothing playing" : "No songs yet")}</strong>
+        <Progress track={current} playing={!!player?.playing} />
+        <div className="music-controls">
+          <button
+            type="button"
+            className={`icon-button${player?.shuffle ? " active" : ""}`}
+            aria-label="Shuffle"
+            aria-pressed={!!player?.shuffle}
+            title={player?.shuffle ? "Shuffle is on" : "Play the list in order. Click to shuffle."}
+            onClick={() => engine.send({ type: "set_player", shuffle: !player?.shuffle })}
+          >
+            <Shuffle size={16} />
+          </button>
+          <button type="button" className="icon-button" aria-label="Previous song" onClick={() => engine.send({ type: "player_previous" })}>
+            <SkipBack size={18} />
+          </button>
+          <button
+            type="button"
+            className="music-play"
+            aria-label={player?.playing ? "Pause" : "Play"}
+            disabled={tracks.length === 0}
+            onClick={() => engine.send({ type: player?.playing ? "player_pause" : "player_resume" })}
+          >
+            {player?.playing ? <Pause size={20} /> : <Play size={20} />}
+          </button>
+          <button type="button" className="icon-button" aria-label="Next song" onClick={() => engine.send({ type: "player_next" })}>
+            <SkipForward size={18} />
+          </button>
+          <button
+            type="button"
+            className={`icon-button${player?.repeat !== "off" ? " active" : ""}`}
+            aria-label="Repeat"
+            title={REPEAT_SAYS[player?.repeat ?? "all"]}
+            onClick={() => engine.send({ type: "set_player", repeat: REPEAT_NEXT[player?.repeat ?? "all"] })}
+          >
+            {player?.repeat === "one" ? <Repeat1 size={16} /> : <Repeat size={16} />}
+          </button>
+        </div>
+        {here ? (
+          <label className="music-volume">
+            <Volume2 size={14} aria-hidden />
+            <input
+              type="range"
+              min={0}
+              max={1}
+              step={0.01}
+              aria-label="Volume"
+              value={volume}
+              onChange={(e) => volumePref.set(Number(e.target.value))}
+            />
+          </label>
+        ) : (
+          <p className="hint">The song plays on the computer running darkRGB; this device drives it.</p>
+        )}
+        {blocked && here && (
+          <button type="button" className="button small" onClick={unblock}>
+            Let this window play sound
+          </button>
+        )}
+      </div>
+
+      <div className="music-listen">
+        <span>
+          Lights hear the song itself
+          <span className="hint"> {listening}</span>
+        </span>
+        <Switch
+          checked={player?.listen ?? true}
+          label="Lights hear the song itself"
+          onChange={(listen) => engine.send({ type: "set_player", listen })}
+        />
+      </div>
+
+      <div className="music-add">
+        <button type="button" className="button small" onClick={() => input.current?.click()}>
+          <Plus size={13} /> Add songs
+        </button>
+        <span className="hint">{busy > 0 ? `Adding ${busy}…` : "or drop them here. MP3, WAV, OGG, FLAC, M4A."}</span>
+        <input
+          ref={input}
+          type="file"
+          accept="audio/*,.mp3,.wav,.ogg,.flac,.m4a,.aac,.opus"
+          multiple
+          hidden
+          onChange={(e) => {
+            void add(Array.from(e.target.files ?? []));
+            e.target.value = "";
+          }}
+        />
+      </div>
+
+      {tracks.length > 0 && (
+        <ol className="music-list">
+          {tracks.map((track, i) => {
+            const playing = track.file === player?.current;
+            const menu = (e: React.MouseEvent) =>
+              openMenu(
+                e,
+                [
+                  { label: "Play", icon: <Play size={14} />, action: () => engine.send({ type: "play_track", file: track.file }) },
+                  SEPARATOR,
+                  {
+                    label: "Move up",
+                    icon: <ArrowUp size={14} />,
+                    disabled: i === 0,
+                    action: () => engine.send({ type: "move_track", file: track.file, to: i - 1 }),
+                  },
+                  {
+                    label: "Move down",
+                    icon: <ArrowDown size={14} />,
+                    disabled: i === tracks.length - 1,
+                    action: () => engine.send({ type: "move_track", file: track.file, to: i + 1 }),
+                  },
+                  SEPARATOR,
+                  {
+                    label: "Take out of the list",
+                    icon: <Trash2 size={14} />,
+                    danger: true,
+                    action: () => engine.send({ type: "remove_track", file: track.file }),
+                  },
+                ],
+                track.name,
+              );
+            return (
+              <li key={track.file} className={playing ? "playing" : ""} onContextMenu={menu}>
+                <button type="button" className="music-track" onClick={() => engine.send({ type: "play_track", file: track.file })}>
+                  <span className="music-track-mark">{playing && player?.playing ? <Volume2 size={13} /> : i + 1}</span>
+                  <span className="music-track-name">{track.name}</span>
+                  <span className="music-track-info">
+                    {track.bpm ? `${Math.round(track.bpm)} bpm · ` : player?.reading === track.file ? "reading… · " : ""}
+                    {track.seconds ? clock(track.seconds) : ""}
+                  </span>
+                </button>
+                <button type="button" className="icon-button" aria-label={`Options for ${track.name}`} onClick={menu}>
+                  ⋯
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {tracks.length === 0 && (
+        <p className="hint music-empty">
+          Add songs from this computer. darkRGB keeps a copy, plays them here, and reads each one whole, so the lights
+          get its exact beat instead of guessing it from the speakers.
+        </p>
+      )}
+    </div>
+  );
+}

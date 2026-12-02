@@ -14,6 +14,7 @@ pub mod library;
 pub mod live;
 pub mod media;
 pub mod midi;
+pub mod music;
 pub mod pairing;
 pub mod render_loop;
 pub mod server;

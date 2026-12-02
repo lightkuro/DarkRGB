@@ -821,6 +821,11 @@ impl Live {
         features
     }
 
+    /// Says which beat count starts a bar, as a song read whole says.
+    pub fn set_bar_origin(&mut self, origin: i64) {
+        self.clock.bar_origin = origin;
+    }
+
     /// Says the beat nearest to now is the first of a bar.
     pub fn downbeat(&mut self, now: f64, raw: AudioFeatures) {
         let f = self.clocked(now, raw);

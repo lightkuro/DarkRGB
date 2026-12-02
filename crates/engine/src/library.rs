@@ -41,6 +41,9 @@ pub struct Saved {
     /// Effects kept out of the picker's sections, by id.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub hidden_effects: Vec<String>,
+    /// The music player's songs, in order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub music: Vec<crate::music::Track>,
 }
 
 /// One effect with its settings, or a whole look of several.

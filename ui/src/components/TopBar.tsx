@@ -1,6 +1,7 @@
 import { ChevronDown, Monitor, Music, Pencil, Play, Power, Redo2, Settings as Gear, Sun, Undo2 } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { screenShare, stopSharing } from "../screenShare";
+import { MusicButton } from "./Music";
 import { HelpButton } from "./Help";
 import { engine, libraryOpen, perFrame, settingsPage, useHistory, useShow, useView, viewPref } from "../engine";
 import { AudioMeter } from "./AudioMeter";
@@ -122,6 +123,7 @@ export function TopBar() {
         </div>
         <span className="master-value">{Math.round(brightness * 100)}%</span>
         <SharingScreen />
+        <MusicButton />
         <button
           type="button"
           className={`blackout ${blackout ? "on" : ""}`}

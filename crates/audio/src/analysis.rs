@@ -138,6 +138,8 @@ pub struct Analyzer {
 
     /// Onset strength per step, oldest first.
     onset_strength: VecDeque<f32>,
+    /// The onset strength of the last step, for analysing a whole song.
+    last_strength: f32,
     steps_since_tempo: usize,
     /// Beat length in steps; 0 while unknown.
     period: f32,
@@ -281,6 +283,7 @@ impl Analyzer {
             step_index: 0,
             recent_onsets: VecDeque::new(),
             onset_strength: VecDeque::new(),
+            last_strength: 0.0,
             steps_since_tempo: 0,
             period: 0.0,
             confidence: 0.0,
@@ -317,6 +320,12 @@ impl Analyzer {
 
     pub fn features(&self) -> AudioFeatures {
         self.out
+    }
+
+    /// How strongly the sound rose in the last step: what the tempo is
+    /// found from. For analysing a whole song at once.
+    pub fn onset_strength(&self) -> f32 {
+        self.last_strength
     }
 
     /// Feeds mono samples in. Returns how many analysis steps ran.
@@ -653,6 +662,7 @@ impl Analyzer {
     }
 
     fn track_beat(&mut self, strength: f32, onset: bool, fade: f32) {
+        self.last_strength = strength;
         let window = (self.step_rate * TEMPO_WINDOW_S) as usize;
         self.onset_strength.push_back(strength);
         while self.onset_strength.len() > window {

@@ -455,6 +455,8 @@ export interface Live {
   asleep: boolean;
   /** Where the timeline is, as of the engine's last frame. */
   timeline?: { playing: boolean; recording: boolean; position: number };
+  /** The music player. */
+  player?: PlayerStatus;
   /** Where the beat comes from, and how it has been corrected by hand. */
   clock?: { source: "music" | "tapped" | "locked" | "midi"; scale: number; nudge: number; midi_bpm: number | null };
   /** The scene being changed in the effects panel while the lights play something else. */
@@ -624,6 +626,33 @@ export interface Library {
   /** Effects the picker shows first, in order, and ones it keeps out of the way. */
   pinned_effects?: string[];
   hidden_effects?: string[];
+  /** The music player's songs, in order. */
+  music?: Track[];
+}
+
+/** A song in the music player. Length and tempo are 0 until it has been read. */
+export interface Track {
+  file: string;
+  name: string;
+  seconds: number;
+  bpm: number;
+}
+
+export type Repeat = "all" | "one" | "off";
+
+export interface PlayerStatus {
+  current: string | null;
+  playing: boolean;
+  /** Seconds into the song, as of when this was sent. */
+  position: number;
+  repeat: Repeat;
+  shuffle: boolean;
+  /** The lights listen to the song itself while it plays. */
+  listen: boolean;
+  /** They are doing so now. */
+  direct: boolean;
+  /** A song being read before the lights can hear it directly. */
+  reading: string | null;
 }
 
 /** A moving picture there is to choose from. */
@@ -862,6 +891,17 @@ export type Command =
   | { type: "add_scene_set"; name: string }
   | { type: "add_pack"; name: string }
   | { type: "screen_frame"; width: number; height: number; rgb: string }
+  | { type: "play_track"; file: string; from?: number }
+  | { type: "player_pause" }
+  | { type: "player_resume" }
+  | { type: "player_seek"; position: number }
+  | { type: "player_sync"; position: number }
+  | { type: "player_ended" }
+  | { type: "player_next" }
+  | { type: "player_previous" }
+  | { type: "set_player"; repeat?: Repeat; shuffle?: boolean; listen?: boolean }
+  | { type: "remove_track"; file: string }
+  | { type: "move_track"; file: string; to: number }
   | { type: "screen_stop" }
   | { type: "rename_scene_set"; id: number; name: string }
   | { type: "remove_scene_set"; id: number }
@@ -1127,6 +1167,13 @@ class Engine {
     const t = this.live.get().timeline;
     if (!t) return 0;
     return t.playing ? t.position + (performance.now() - this.liveAt) / 1000 : t.position;
+  }
+
+  /** Where the music player's song is right now, in seconds, by the engine's word. */
+  songPosition(): number {
+    const p = this.live.get().player;
+    if (!p) return 0;
+    return p.playing ? p.position + (performance.now() - this.liveAt) / 1000 : p.position;
   }
 
   /** Hands the engine a song for the timeline to play against. */

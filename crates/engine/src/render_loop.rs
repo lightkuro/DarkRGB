@@ -238,7 +238,7 @@ fn frames(shared: &Arc<Shared>, stop: &AtomicBool) {
         let dt = frame_start.duration_since(last_frame).as_secs_f32().min(0.25);
         last_frame = frame_start;
         let now = shared.now();
-        let heard = delay.step(now, shared.audio.features(), show.audio.delay_ms);
+        let heard = delay.step(now, shared.heard(), show.audio.delay_ms);
         let (audio, launch, cues, frozen, idle_changed, timeline) = {
             let mut live = shared.live.lock().unwrap();
             // Two things about the beat that the show decides.

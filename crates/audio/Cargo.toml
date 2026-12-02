@@ -11,6 +11,7 @@ darkrgb-core = { path = "../core" }
 rtrb = "0.4.1"
 rustfft = "6.4.1"
 serde = { version = "1.0.229", features = ["derive"] }
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "aac", "isomp4", "flac", "vorbis", "ogg", "wav", "pcm"] }
 
 # Windows and macOS capture through cpal (WASAPI loopback, CoreAudio tap).
 [target.'cfg(not(target_os = "linux"))'.dependencies]

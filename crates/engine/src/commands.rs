@@ -297,6 +297,44 @@ pub enum Command {
     TimelineSync {
         position: f64,
     },
+    /// Plays a song from the music player's list, from the start or from
+    /// `from` seconds. The rest of the player's commands follow. All are
+    /// handled by the app.
+    PlayTrack {
+        file: String,
+        #[serde(default)]
+        from: Option<f64>,
+    },
+    PlayerPause,
+    /// Plays on, or the first song if none has played.
+    PlayerResume,
+    PlayerSeek {
+        position: f64,
+    },
+    /// Sent by the window playing the song: where it really is.
+    PlayerSync {
+        position: f64,
+    },
+    /// Sent by the window when the song has run out.
+    PlayerEnded,
+    PlayerNext,
+    PlayerPrevious,
+    SetPlayer {
+        #[serde(default)]
+        repeat: Option<crate::music::Repeat>,
+        #[serde(default)]
+        shuffle: Option<bool>,
+        /// The lights listen to the song itself while it plays.
+        #[serde(default)]
+        listen: Option<bool>,
+    },
+    RemoveTrack {
+        file: String,
+    },
+    MoveTrack {
+        file: String,
+        to: usize,
+    },
     /// A small picture of the screen, from the window sharing it, for the
     /// "Screen colours" effect: `rgb` is three bytes a pixel, row by row
     /// from the top left, written as hexadecimal. Handled by the app.
@@ -1426,6 +1464,17 @@ fn change(show: &mut Show, command: &Command) -> Result<(), String> {
         | Command::TimelineSeek { .. }
         | Command::TimelineSync { .. }
         | Command::TimelineRecord { .. } => Err("that command needs the engine's clock".into()),
+        Command::PlayTrack { .. }
+        | Command::PlayerPause
+        | Command::PlayerResume
+        | Command::PlayerSeek { .. }
+        | Command::PlayerSync { .. }
+        | Command::PlayerEnded
+        | Command::PlayerNext
+        | Command::PlayerPrevious
+        | Command::SetPlayer { .. }
+        | Command::RemoveTrack { .. }
+        | Command::MoveTrack { .. } => Err("the music player is the app's, not the show's".into()),
         Command::ScreenFrame { .. } | Command::ScreenStop => {
             Err("the screen is shared with the engine, not the show".into())
         }

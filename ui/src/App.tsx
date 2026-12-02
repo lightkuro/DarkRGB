@@ -16,6 +16,8 @@ import { SceneManager } from "./components/ScenePanel";
 import { Help } from "./components/Help";
 import { TimelineView } from "./components/Timeline";
 import { startSongPlayer } from "./songPlayer";
+import { startMusicPlayer } from "./musicPlayer";
+import { MusicPanel } from "./components/Music";
 import { startKeys } from "./keys";
 import { ContextMenuHost } from "./components/ContextMenu";
 import { LightCards } from "./components/LightCards";
@@ -46,6 +48,7 @@ export function App() {
   useEffect(() => engine.connect(), []);
   useEffect(() => startKeys(), []);
   useEffect(() => startSongPlayer(), []);
+  useEffect(() => startMusicPlayer(), []);
 
   return (
     <div className="app">
@@ -83,6 +86,7 @@ export function App() {
       <ShapeEditor />
       <SceneManager />
       <Help />
+      <MusicPanel />
       <Toasts />
       <ContextMenuHost />
       {needsCode && <PairScreen />}

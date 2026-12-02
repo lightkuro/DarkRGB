@@ -218,6 +218,10 @@ pub struct Shared {
     /// window can say which scene changes made since belong to.
     pub base_scene: Mutex<Option<u32>>,
     /// Bumped on every change to `live`.
+    /// The music player, and the song heard from its file.
+    pub music: Mutex<crate::music::Music>,
+    /// This, for starting threads from a borrowed `Shared`.
+    pub(crate) me: std::sync::Weak<Shared>,
     pub live_rev: watch::Sender<u64>,
     started: Instant,
 }
@@ -235,7 +239,8 @@ impl Shared {
     ) -> Arc<Self> {
         let audio = AudioCapture::start(&show.audio.source, show.audio.sensitivity);
         let saved = library.as_ref().map(Library::load_saved).unwrap_or_default();
-        Arc::new(Self {
+        Arc::new_cyclic(|me| Self {
+            me: me.clone(),
             show: Mutex::new(show),
             revision: watch::Sender::new(1),
             preview: watch::Sender::new(Bytes::new()),
@@ -258,6 +263,7 @@ impl Shared {
             live: Mutex::new(Live::default()),
             base_scene: Mutex::new(None),
             live_rev: watch::Sender::new(1),
+            music: Mutex::new(crate::music::Music::default()),
             started: Instant::now(),
         })
     }
@@ -292,7 +298,8 @@ impl Shared {
 
     /// The audio features with the tapped tempo and hand-fired beats in.
     pub fn features(&self) -> AudioFeatures {
-        self.live.lock().unwrap().features(self.now(), self.audio.features())
+        let raw = self.heard();
+        self.live.lock().unwrap().features(self.now(), raw)
     }
 
     /// Runs a command. Returns a note for the user when there is something
@@ -314,7 +321,8 @@ impl Shared {
             Command::Perform { action } => return self.perform(*action),
             Command::RecallScene { id } => return self.recall_scene(*id),
             Command::Tap => {
-                self.live.lock().unwrap().tap(self.now(), self.audio.features());
+                let raw = self.heard();
+                self.live.lock().unwrap().tap(self.now(), raw);
                 self.bump_live();
                 return Ok(None);
             }
@@ -335,11 +343,8 @@ impl Shared {
                 {
                     return Err("a tempo to lock to is between 40 and 240 beats a minute".into());
                 }
-                let held = self
-                    .live
-                    .lock()
-                    .unwrap()
-                    .lock_tempo(self.now(), self.audio.features(), *bpm);
+                let raw = self.heard();
+                let held = self.live.lock().unwrap().lock_tempo(self.now(), raw, *bpm);
                 self.bump_live();
                 return match held {
                     Some(b) => Ok(Some(format!("The beat is held at {b:.1} a minute."))),
@@ -355,10 +360,8 @@ impl Shared {
                 if ![0.5, 1.0, 2.0].contains(scale) {
                     return Err("the beat can be counted at half speed, as heard, or double".into());
                 }
-                self.live
-                    .lock()
-                    .unwrap()
-                    .set_scale(self.now(), self.audio.features(), *scale);
+                let raw = self.heard();
+                self.live.lock().unwrap().set_scale(self.now(), raw, *scale);
                 self.bump_live();
                 return Ok(None);
             }
@@ -371,7 +374,8 @@ impl Shared {
                 return Ok(None);
             }
             Command::Downbeat => {
-                self.live.lock().unwrap().downbeat(self.now(), self.audio.features());
+                let raw = self.heard();
+                self.live.lock().unwrap().downbeat(self.now(), raw);
                 self.bump_live();
                 return Ok(None);
             }
@@ -382,7 +386,22 @@ impl Shared {
             } => return self.new_show(name.as_deref(), *keep_lights, *kind),
             Command::ExportShow => return self.export_show(),
             Command::SetRemote { enabled } => return self.set_remote(*enabled),
-            Command::TimelinePlay { from } => return self.timeline_play(*from),
+            Command::TimelinePlay { from } => {
+                // One thing plays at a time: a song stops for the timeline.
+                self.music.lock().unwrap().player.pause(self.now());
+                return self.timeline_play(*from);
+            }
+            Command::PlayTrack { .. }
+            | Command::PlayerPause
+            | Command::PlayerResume
+            | Command::PlayerSeek { .. }
+            | Command::PlayerSync { .. }
+            | Command::PlayerEnded
+            | Command::PlayerNext
+            | Command::PlayerPrevious
+            | Command::SetPlayer { .. }
+            | Command::RemoveTrack { .. }
+            | Command::MoveTrack { .. } => return self.player_command(command),
             Command::TimelineStop => return self.timeline_stop(),
             Command::TimelineSeek { position } => return self.timeline_seek(*position),
             Command::TimelineSync { position } => {
@@ -591,6 +610,7 @@ impl Shared {
                     "movies": self.movies_status(),
                     "pinned_effects": saved.pinned_effects,
                     "hidden_effects": saved.hidden_effects,
+                    "music": saved.music,
                 })
             }
             None => serde_json::json!({
@@ -603,6 +623,7 @@ impl Shared {
                 "movies": self.movies_status(),
                 "pinned_effects": self.saved.lock().unwrap().pinned_effects,
                 "hidden_effects": self.saved.lock().unwrap().hidden_effects,
+                "music": self.saved.lock().unwrap().music,
             }),
         }
     }
@@ -865,7 +886,10 @@ impl Shared {
 
     /// Changes what is kept, writes it to disk and tells the clients.
     /// Nothing is changed if `change` refuses or the file cannot be written.
-    fn change_saved(&self, change: impl FnOnce(&mut Saved) -> Result<(), String>) -> Result<Option<String>, String> {
+    pub(crate) fn change_saved(
+        &self,
+        change: impl FnOnce(&mut Saved) -> Result<(), String>,
+    ) -> Result<Option<String>, String> {
         let library = self.library()?;
         let mut saved = self.saved.lock().unwrap();
         let mut next = saved.clone();
@@ -1221,6 +1245,16 @@ impl Shared {
     /// Keeps a song the user chose and makes it the timeline's. The file
     /// is named after what is in it, so the same song is kept once.
     pub fn store_song(&self, name: &str, bytes: &[u8]) -> Result<Option<String>, String> {
+        let (file, name) = self.keep_song(name, bytes)?;
+        self.change_timeline(|show| {
+            show.timeline.song = Some(Song { file, name });
+        });
+        Ok(None)
+    }
+
+    /// Keeps a song file in the songs folder, named after what is in it so
+    /// the same song is kept once. Returns that file's name and the song's.
+    pub(crate) fn keep_song(&self, name: &str, bytes: &[u8]) -> Result<(String, String), String> {
         let name = commands::name(name, "The song's name")?;
         let ext = name
             .rsplit_once('.')
@@ -1246,10 +1280,7 @@ impl Shared {
         if !path.is_file() {
             std::fs::write(&path, bytes).map_err(|e| format!("could not keep the song: {e}"))?;
         }
-        self.change_timeline(|show| {
-            show.timeline.song = Some(Song { file, name });
-        });
-        Ok(None)
+        Ok((file, name))
     }
 
     /// Remembers whether other devices may connect. The server listens
@@ -2759,6 +2790,124 @@ mod tests {
         // Another show starts with a clean memory.
         shared.replace_show(Show::default());
         assert_eq!(shared.history.lock().unwrap().can(), (false, false));
+    }
+
+    /// A WAV file of a kick at 120 beats a minute.
+    fn kick_wav(seconds: f32) -> Vec<u8> {
+        let rate = 22_050u32;
+        let frames = (rate as f32 * seconds) as u32;
+        let mut out = Vec::new();
+        out.extend_from_slice(b"RIFF");
+        out.extend_from_slice(&(36 + frames * 2).to_le_bytes());
+        out.extend_from_slice(b"WAVEfmt ");
+        out.extend_from_slice(&16u32.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&1u16.to_le_bytes());
+        out.extend_from_slice(&rate.to_le_bytes());
+        out.extend_from_slice(&(rate * 2).to_le_bytes());
+        out.extend_from_slice(&2u16.to_le_bytes());
+        out.extend_from_slice(&16u16.to_le_bytes());
+        out.extend_from_slice(b"data");
+        out.extend_from_slice(&(frames * 2).to_le_bytes());
+        for i in 0..frames {
+            let t = i as f32 / rate as f32;
+            let v = (-(t % 0.5) * 30.0).exp() * (std::f32::consts::TAU * 60.0 * t).sin() * 0.8;
+            out.extend_from_slice(&((v * 32767.0) as i16).to_le_bytes());
+        }
+        out
+    }
+
+    #[test]
+    fn a_song_in_the_player_is_read_and_the_lights_hear_it_from_the_file() {
+        let (shared, library) = with_library("music");
+        let file = shared.add_track("Kick loop.wav", &kick_wav(20.0)).unwrap();
+        assert_eq!(
+            shared.add_track("Same again.wav", &kick_wav(20.0)).unwrap(),
+            file,
+            "kept once"
+        );
+        assert_eq!(shared.tracks().len(), 1);
+        // Read on its own thread: its length and tempo arrive.
+        let wait = |done: &dyn Fn() -> bool| {
+            for _ in 0..200 {
+                if done() {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(25));
+            }
+            panic!("waited too long");
+        };
+        wait(&|| shared.tracks()[0].bpm > 0.0);
+        let track = shared.tracks()[0].clone();
+        assert!(
+            (track.seconds - 20.0).abs() < 0.1 && (track.bpm - 120.0).abs() < 2.0,
+            "{track:?}"
+        );
+        assert_eq!(track.name, "Kick loop");
+        assert_eq!(library.load_saved().music, std::slice::from_ref(&track), "kept with the library");
+
+        // Played from ten seconds in, it is heard from the file.
+        shared
+            .execute(&Command::PlayTrack {
+                file: file.clone(),
+                from: Some(10.0),
+            })
+            .unwrap();
+        wait(&|| shared.player_status().direct);
+        let heard = shared.heard();
+        assert!(heard.active && (heard.bpm - 120.0).abs() < 3.0, "{heard:?}");
+        assert!(heard.beat_count >= 18, "about twenty beats in: {}", heard.beat_count);
+        // Switched off, the lights go back to the computer's sound.
+        shared
+            .execute(&Command::SetPlayer {
+                repeat: None,
+                shuffle: None,
+                listen: Some(false),
+            })
+            .unwrap();
+        assert!(!shared.player_status().direct);
+        shared
+            .execute(&Command::SetPlayer {
+                repeat: None,
+                shuffle: None,
+                listen: Some(true),
+            })
+            .unwrap();
+
+        // The window says where the song is; at its end the list goes round.
+        shared.execute(&Command::PlayerSync { position: 15.0 }).unwrap();
+        assert!((shared.player_status().position - 15.0).abs() < 0.5);
+        shared.execute(&Command::PlayerEnded).unwrap();
+        let status = shared.player_status();
+        assert_eq!((status.current.as_deref(), status.playing), (Some(file.as_str()), true));
+        assert!(status.position < 1.0, "the only song, from the top");
+        shared.execute(&Command::PlayerPause).unwrap();
+        assert!(!shared.player_status().playing);
+        assert!(
+            shared
+                .execute(&Command::PlayTrack {
+                    file: "nope.mp3".into(),
+                    from: None
+                })
+                .is_err()
+        );
+        assert!(shared.execute(&Command::PlayerSeek { position: f64::NAN }).is_err());
+
+        // The timeline and the player take turns.
+        shared.execute(&Command::PlayerResume).unwrap();
+        shared.execute(&Command::TimelinePlay { from: None }).unwrap();
+        assert!(!shared.player_status().playing);
+        shared
+            .execute(&Command::PlayTrack {
+                file: file.clone(),
+                from: None,
+            })
+            .unwrap();
+        assert!(!shared.live.lock().unwrap().transport.playing);
+
+        shared.execute(&Command::RemoveTrack { file: file.clone() }).unwrap();
+        assert!(shared.tracks().is_empty());
+        assert_eq!(shared.player_status().current, None);
     }
 
     #[test]
