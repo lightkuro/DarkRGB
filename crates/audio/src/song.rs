@@ -1,30 +1,51 @@
 //! A whole song, read before it is played: its tempo, where every beat
-//! and bar falls, and where its sections change.
+//! and bar falls, its parts (intro, verse, build, drop, breakdown, outro)
+//! and how big each moment of it is.
 //!
 //! Listening live, the analysis only knows what it has heard so far, so
 //! it has to guess the beat from the last few seconds and is late to
-//! notice a new section. With the whole song in hand neither is needed.
-//! The tempo is measured over all of it, and the beats are placed by the
-//! method of Ellis ("Beat tracking by dynamic programming", 2007, the one
-//! librosa uses): the chain of beats that best lines up with the hits
-//! while keeping close to that tempo, chosen over the whole song at once.
+//! notice a new part. With the whole song in hand neither is needed.
+//!
+//! Beats come from one of two finders. darkRGB's own measures the tempo
+//! over the whole song and places the beats by the method of Ellis ("Beat
+//! tracking by dynamic programming", 2007, the one librosa uses). Beat
+//! This! (a neural network, downloaded on request; see `beat_this.rs` in
+//! the engine) also finds where bars start. The rest is the same for both:
+//! bars, the song's energy bar by bar, and its parts, found where the
+//! sound changes at a phrase line (`structure.rs`).
 
 use crate::analysis::Analyzer;
+use crate::structure::{Part, Phase, parts_of};
+
+/// Bumped when what is read from a song changes, so kept readings are
+/// read again.
+pub const ANALYSIS_VERSION: u32 = 2;
 
 /// What is known about a song from reading all of it.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct SongAnalysis {
+    /// [`ANALYSIS_VERSION`] when it was read.
+    #[serde(default)]
+    pub version: u32,
+    /// Which beat finder placed the beats: "darkrgb" or "beat_this".
+    #[serde(default)]
+    pub method: String,
     /// Seconds.
     pub duration: f32,
     /// Beats a minute over the whole song; 0 if no steady beat was found.
     pub bpm: f32,
     /// When each beat falls, in seconds from the start.
     pub beats: Vec<f32>,
-    /// Which beat of the first four starts a bar (0 to 3).
-    pub downbeat: u8,
-    /// When the song moves to a new part, in seconds, and whether that
-    /// part is bigger (a drop) than the one before.
-    pub sections: Vec<(f32, bool)>,
+    /// When each bar starts.
+    #[serde(default)]
+    pub bars: Vec<f32>,
+    /// How big each bar is, 0..1 over this song: its loudness between the
+    /// song's quiet and loud ends.
+    #[serde(default)]
+    pub energy: Vec<f32>,
+    /// The song's parts, in order, covering all of it.
+    #[serde(default)]
+    pub parts: Vec<Part>,
 }
 
 /// Lowest and highest tempo looked for.
@@ -42,39 +63,105 @@ const TIGHTNESS: f32 = 100.0;
 /// heard rather than where the analysis noticed it. Measured against
 /// reference beats for fifteen songs.
 const BEAT_SHIFT_S: f32 = 0.018;
+/// A local tempo this close to the song's own is shown as the song's own.
+const SAME_TEMPO: f32 = 0.03;
 
 impl SongAnalysis {
+    /// The tempo at `t`: the song's own, unless the beats around `t` keep
+    /// a clearly different one (a song that speeds up or slows down).
+    /// Single beats a little early or late do not move it.
+    pub fn tempo_at(&self, t: f32) -> f32 {
+        let beats = &self.beats;
+        if beats.len() < 3 {
+            return self.bpm;
+        }
+        let i = beats.partition_point(|b| *b <= t).min(beats.len() - 1);
+        let from = i.saturating_sub(8);
+        let to = (i + 8).min(beats.len() - 1);
+        let mut gaps: Vec<f32> = beats[from..=to].windows(2).map(|w| w[1] - w[0]).collect();
+        if gaps.is_empty() {
+            return self.bpm;
+        }
+        gaps.sort_by(f32::total_cmp);
+        let local = 60.0 / gaps[gaps.len() / 2].max(1e-3);
+        if self.bpm > 0.0 && (local / self.bpm - 1.0).abs() < SAME_TEMPO {
+            self.bpm
+        } else {
+            local
+        }
+    }
+
     /// Where the beat is at `t` seconds: beats counted so far plus how
     /// far into the current one (as `beat_count + beat_phase`), and the
-    /// tempo just there. None before the first beat or with no beats.
+    /// tempo there. None before the first beat or with no beats.
     pub fn beat_at(&self, t: f32) -> Option<(f64, f32)> {
         let beats = &self.beats;
         if beats.len() < 2 || t < beats[0] {
             return None;
         }
         let i = beats.partition_point(|b| *b <= t).saturating_sub(1);
-        let (start, next) = if i + 1 < beats.len() {
-            (beats[i], beats[i + 1])
-        } else {
+        if i + 1 >= beats.len() {
             // After the last beat the song's tempo carries on.
             let gap = 60.0 / self.bpm.max(1.0);
             let extra = ((t - beats[i]) / gap).floor();
             let start = beats[i] + extra * gap;
             return Some(((i as f64 + extra as f64) + ((t - start) / gap) as f64, self.bpm));
-        };
-        let gap = (next - start).max(1e-3);
-        Some((i as f64 + ((t - start) / gap).clamp(0.0, 0.999) as f64, 60.0 / gap))
+        }
+        let gap = (beats[i + 1] - beats[i]).max(1e-3);
+        Some((
+            i as f64 + ((t - beats[i]) / gap).clamp(0.0, 0.999) as f64,
+            self.tempo_at(t),
+        ))
     }
 
-    /// How many sections have begun by `t`, and whether the last was a drop.
-    pub fn section_at(&self, t: f32) -> (u32, bool) {
-        let n = self.sections.partition_point(|(at, _)| *at <= t);
-        (n as u32, n > 0 && self.sections[n - 1].1)
+    /// The index of the beat that starts the first bar, for counting bars.
+    pub fn first_bar_beat(&self) -> usize {
+        let Some(first) = self.bars.first() else { return 0 };
+        self.beats.iter().position(|b| (b - first).abs() < 0.08).unwrap_or(0)
+    }
+
+    /// The part playing at `t`, with its place in the list.
+    pub fn part_at(&self, t: f32) -> Option<(usize, &Part)> {
+        let i = self.parts.partition_point(|p| p.start <= t).checked_sub(1)?;
+        Some((i, &self.parts[i]))
+    }
+
+    /// How big the song is at `t`, 0..1, eased between bars.
+    pub fn energy_at(&self, t: f32) -> Option<f32> {
+        if self.energy.is_empty() || self.bars.len() < 2 {
+            return None;
+        }
+        let i = self
+            .bars
+            .partition_point(|b| *b <= t)
+            .saturating_sub(1)
+            .min(self.energy.len() - 1);
+        let here = self.energy[i];
+        let next = self.energy.get(i + 1).copied().unwrap_or(here);
+        let start = self.bars[i];
+        let end = self.bars.get(i + 1).copied().unwrap_or(start + 2.0);
+        let k = ((t - start) / (end - start).max(1e-3)).clamp(0.0, 1.0);
+        // Most of a bar keeps its own level; the last quarter leans on.
+        let lean = ((k - 0.75) / 0.25).clamp(0.0, 1.0);
+        Some(here + (next - here) * lean * 0.5)
     }
 }
 
-/// Reads a song: mono samples at `rate`.
+/// Where the beats are, as a beat finder gives them.
+pub struct Grid {
+    pub beats: Vec<f32>,
+    /// Bar starts, if the finder knows them.
+    pub bars: Option<Vec<f32>>,
+}
+
+/// Reads a song with darkRGB's own beat finder: mono samples at `rate`.
 pub fn analyse(samples: &[f32], rate: u32) -> SongAnalysis {
+    analyse_with(samples, rate, None, "darkrgb")
+}
+
+/// Reads a song, taking the beats from `grid` when one is given (another
+/// beat finder's), or finding them with darkRGB's own.
+pub fn analyse_with(samples: &[f32], rate: u32, grid: Option<Grid>, method: &str) -> SongAnalysis {
     let mut analyzer = Analyzer::new(rate);
     let step = analyzer.step_seconds();
     // The time each step's newest samples end at, less half a step.
@@ -84,8 +171,6 @@ pub fn analyse(samples: &[f32], rate: u32) -> SongAnalysis {
     };
     let mut strength = Vec::new();
     let mut bass = Vec::new();
-    let mut section_steps: Vec<(usize, bool)> = Vec::new();
-    let mut last_section = 0u32;
     // Blocks of half a step, so that no block runs two steps: only the
     // last step's results can be read.
     let block = ((step * rate as f32) as usize / 2).max(32);
@@ -94,26 +179,28 @@ pub fn analyse(samples: &[f32], rate: u32) -> SongAnalysis {
             let f = analyzer.features();
             strength.push(analyzer.onset_strength());
             bass.push(f.onsets[0]);
-            if f.section != last_section {
-                section_steps.push((strength.len() - 1, f.drop > 0.5));
-                last_section = f.section;
-            }
         }
     }
     let duration = samples.len() as f32 / rate as f32;
     let time = |k: usize| first + k as f32 * step;
+    let step_of = |t: f32| (((t - first) / step).round().max(0.0) as usize).min(strength.len().saturating_sub(1));
 
-    let Some(period) = song_tempo(&strength, 1.0 / step) else {
-        return SongAnalysis {
-            duration,
-            ..SongAnalysis::default()
-        };
+    let (beats, bars) = match grid {
+        Some(g) => (g.beats, g.bars),
+        None => match song_tempo(&strength, 1.0 / step) {
+            // Weighting the bass more when placing beats was tried, and
+            // found fewer of the reference beats (71% fell to 61% with
+            // three times the weight), so all hits count alike.
+            Some(period) => (
+                track_beats(&strength, period)
+                    .iter()
+                    .map(|k| time(*k) + BEAT_SHIFT_S)
+                    .collect(),
+                None,
+            ),
+            None => (Vec::new(), None),
+        },
     };
-    // Weighting the bass more when placing beats was tried, and found
-    // fewer of the reference beats (71% fell to 61% with three times the
-    // weight), so all hits count alike.
-    let beat_steps = track_beats(&strength, period);
-    let beats: Vec<f32> = beat_steps.iter().map(|k| time(*k) + BEAT_SHIFT_S).collect();
     let bpm = if beats.len() >= 2 {
         // The median gap, so a few odd ones at the ends do not move it.
         let mut gaps: Vec<f32> = beats.windows(2).map(|w| w[1] - w[0]).collect();
@@ -122,51 +209,50 @@ pub fn analyse(samples: &[f32], rate: u32) -> SongAnalysis {
     } else {
         0.0
     };
-    // A bar starts where the bass hits most, of four places in turn.
-    let downbeat = (0..4u8)
-        .max_by(|a, b| {
-            let sum = |d: u8| -> f32 {
-                beat_steps
-                    .iter()
-                    .skip(d as usize)
-                    .step_by(4)
-                    .map(|k| bass.get(*k).copied().unwrap_or(0.0))
-                    .sum()
-            };
-            sum(*a).total_cmp(&sum(*b))
-        })
-        .unwrap_or(0);
-    // A section is noticed a little after it starts. Move each back to
-    // the start of the bar it began in, within the last four seconds.
-    let sections = section_steps
-        .iter()
-        .map(|(k, drop)| {
-            let noticed = time(*k);
-            let bar_line = beats
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| (*i as i64 - downbeat as i64).rem_euclid(4) == 0)
-                .map(|(_, b)| *b)
-                .filter(|b| *b <= noticed && noticed - *b <= 4.0)
-                .min_by(|a, b| {
-                    let rise = |t: f32| {
-                        strength
-                            .get(((t - first) / step).round().max(0.0) as usize)
-                            .copied()
-                            .unwrap_or(0.0)
-                    };
-                    rise(*b).total_cmp(&rise(*a))
-                });
-            (bar_line.unwrap_or(noticed), *drop)
-        })
-        .collect();
-    SongAnalysis {
+    // Bars: as the finder says, or four beats each, starting where the
+    // bass hits most of the four places.
+    let bars = bars.unwrap_or_else(|| {
+        if beats.len() < 8 {
+            return Vec::new();
+        }
+        let downbeat = (0..4usize)
+            .max_by(|a, b| {
+                let sum = |d: usize| -> f32 {
+                    beats
+                        .iter()
+                        .skip(d)
+                        .step_by(4)
+                        .map(|t| bass.get(step_of(*t)).copied().unwrap_or(0.0))
+                        .sum()
+                };
+                sum(*a).total_cmp(&sum(*b))
+            })
+            .unwrap_or(0);
+        beats.iter().skip(downbeat).step_by(4).copied().collect()
+    });
+    let mut out = SongAnalysis {
+        version: ANALYSIS_VERSION,
+        method: method.to_string(),
         duration,
         bpm,
         beats,
-        downbeat,
-        sections,
-    }
+        bars,
+        energy: Vec::new(),
+        parts: Vec::new(),
+    };
+    let busy: Vec<f32> = strength.clone();
+    let (energy, parts) = parts_of(samples, rate, &out.bars, duration, |t0, t1| {
+        let (a, b) = (step_of(t0), step_of(t1).max(step_of(t0) + 1));
+        busy[a..b.min(busy.len())].iter().sum::<f32>() / (b - a) as f32
+    });
+    out.energy = energy;
+    out.parts = parts;
+    out
+}
+
+/// A phase as the number the sound features carry it as.
+pub fn phase_number(phase: Phase) -> u8 {
+    phase as u8
 }
 
 /// The beat length in steps for the whole song, from how its onset
@@ -337,22 +423,36 @@ mod tests {
     }
 
     #[test]
-    fn the_beat_is_read_from_the_grid_at_any_moment() {
+    fn the_beat_is_read_from_the_grid_and_the_tempo_holds_steady() {
+        // Beats at 120 with a little wobble, as real beats have.
+        let beats: Vec<f32> = (0..40)
+            .map(|i| 1.0 + i as f32 * 0.5 + if i % 2 == 0 { 0.004 } else { -0.004 })
+            .collect();
         let song = SongAnalysis {
-            duration: 10.0,
             bpm: 120.0,
-            beats: vec![1.0, 1.5, 2.0, 2.5],
-            downbeat: 0,
-            sections: vec![(2.0, true), (5.0, false)],
+            beats,
+            ..SongAnalysis::default()
         };
         assert_eq!(song.beat_at(0.5), None);
         let (at, bpm) = song.beat_at(1.25).unwrap();
-        assert!((at - 0.5).abs() < 1e-6 && (bpm - 120.0).abs() < 1e-3);
+        assert!((at - 0.5).abs() < 0.02);
+        // Every moment reads the song's own tempo, not each gap's.
+        for t in [2.1, 5.3, 9.9, 15.0] {
+            assert_eq!(song.beat_at(t).unwrap().1, 120.0);
+        }
+        assert_eq!(bpm, 120.0);
         // Past the last beat the tempo carries on.
-        let (at, _) = song.beat_at(3.25).unwrap();
-        assert!((at - 4.5).abs() < 1e-4, "{at}");
-        assert_eq!(song.section_at(1.0), (0, false));
-        assert_eq!(song.section_at(2.5), (1, true));
-        assert_eq!(song.section_at(6.0), (2, false));
+        let (at, _) = song.beat_at(21.25).unwrap();
+        assert!((at - 40.5).abs() < 0.05, "{at}");
+        // A song that slows to 100 for a while reads 100 there.
+        let mut slowing: Vec<f32> = (0..20).map(|i| i as f32 * 0.5).collect();
+        let last = *slowing.last().unwrap();
+        slowing.extend((1..30).map(|i| last + i as f32 * 0.6));
+        let song = SongAnalysis {
+            bpm: 120.0,
+            beats: slowing,
+            ..SongAnalysis::default()
+        };
+        assert!((song.tempo_at(22.0) - 100.0).abs() < 1.0, "{}", song.tempo_at(22.0));
     }
 }

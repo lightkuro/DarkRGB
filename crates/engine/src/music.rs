@@ -280,14 +280,22 @@ impl Feed {
             f.beat = (-(at.fract()) * 60.0 / bpm.max(1.0) as f64 / PULSE_FADE_S).exp() as f32;
             f.coasting = false;
         }
-        let (sections, drop) = self.analysis.section_at(t);
-        f.section = sections;
-        f.drop = if drop {
-            let since = t - self.analysis.sections[sections as usize - 1].0;
-            (-since / DROP_FADE_S).exp()
-        } else {
-            0.0
-        };
+        // The song's parts and energy, from reading all of it: a new part
+        // starts on its bar line, not when it has been heard for a while,
+        // and how big a moment is is judged against the whole song.
+        if let Some((i, part)) = self.analysis.part_at(t) {
+            f.section = i as u32;
+            f.phase = part.phase as u8;
+            f.next_part_in = (part.end - t).max(0.0);
+            f.drop = if part.phase == darkrgb_audio::structure::Phase::Drop && part.lift > 0.15 {
+                (-(t - part.start) / DROP_FADE_S).exp()
+            } else {
+                0.0
+            };
+        }
+        if let Some(e) = self.analysis.energy_at(t) {
+            f.intensity = e;
+        }
         if target >= self.samples.len() {
             // Past the end: silence.
             f.active = false;
@@ -320,6 +328,7 @@ pub fn load(path: &Path) -> Result<Loaded, String> {
     let analysis = std::fs::read_to_string(&cache)
         .ok()
         .and_then(|t| serde_json::from_str::<SongAnalysis>(&t).ok())
+        .filter(|a| a.version == darkrgb_audio::song::ANALYSIS_VERSION)
         .filter(|a| (a.duration - decoded.samples.len() as f32 / decoded.rate as f32).abs() < 0.5)
         .unwrap_or_else(|| {
             let a = analyse(&decoded.samples, decoded.rate);
@@ -426,6 +435,9 @@ mod tests {
         assert!((f.bpm - 120.0).abs() < 3.0);
         let first = analysis.beats[0] as f64;
         assert!((f64::from(f.beat_count) + f64::from(f.beat_phase) - (10.0 - first) * 2.0).abs() < 0.2);
+        // The tempo stays the song's own from one moment to the next.
+        let tempos: Vec<f32> = (0..40).map(|i| feed.features(10.0 + i as f64 * 0.1, 1.0).bpm).collect();
+        assert!(tempos.iter().all(|t| *t == analysis.bpm), "{tempos:?}");
         // Playing on, the beat counts up by two a second.
         let later = feed.features(11.0, 1.0);
         let f = feed.features(10.0, 1.0);
@@ -529,7 +541,7 @@ impl Shared {
                         music.feed = Some(Feed::new(&file, loaded));
                         drop(music);
                         // The bar starts where the song's bars do.
-                        me.live.lock().unwrap().set_bar_origin(i64::from(analysis.downbeat));
+                        me.live.lock().unwrap().set_bar_origin(analysis.first_bar_beat() as i64);
                         music = me.music.lock().unwrap();
                     }
                     if music.reading.as_deref() == Some(file.as_str()) {

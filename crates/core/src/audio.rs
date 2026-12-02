@@ -124,6 +124,12 @@ pub struct AudioFeatures {
     /// How clearly a note is heard, 0..1: low for drums and noise, high
     /// for a voice, a lead or a held chord.
     pub tonal: f32,
+    /// Which part of the song this is, when the whole song has been read
+    /// (a song darkRGB plays itself): 0 unknown, 1 intro, 2 verse, 3 build,
+    /// 4 drop, 5 breakdown, 6 outro. Listening live it stays 0.
+    pub phase: u8,
+    /// Seconds until the next part of the song begins; 0 when unknown.
+    pub next_part_in: f32,
 }
 
 impl Default for AudioFeatures {
@@ -149,6 +155,8 @@ impl Default for AudioFeatures {
             coasting: false,
             pitch: 0.0,
             tonal: 0.0,
+            phase: 0,
+            next_part_in: 0.0,
         }
     }
 }
@@ -282,6 +290,8 @@ mod tests {
             coasting: false,
             pitch: 0.25,
             tonal: 0.5,
+            phase: 0,
+            next_part_in: 0.0,
         }
     }
 

@@ -61,6 +61,8 @@ pub fn music(t: f64) -> AudioFeatures {
         // A tune of four notes, one to a beat: C, E, G, A.
         pitch: [0.0, 4.0, 7.0, 9.0][(count % 4) as usize] / 12.0,
         tonal: 0.8,
+        phase: 0,
+        next_part_in: 0.0,
     }
 }
 

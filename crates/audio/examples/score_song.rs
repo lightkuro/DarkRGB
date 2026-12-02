@@ -79,7 +79,7 @@ fn main() {
             f_text = format!("F {:>3.0}%", f * 100.0);
         }
         println!(
-            "{:<30} {:>5.0} read {:>6.1} {:<5} beats {:>4} sections {:>2} downbeat {}  {f_text}  ({decoding:.2} s to decode, {total:.2} s in all, {:.0} s of song)",
+            "{:<30} {:>5.0} read {:>6.1} {:<5} beats {:>4} bars {:>3} parts [{}]  {f_text}  ({decoding:.2} s to decode, {total:.2} s in all, {:.0} s of song)",
             name.chars().take(30).collect::<String>(),
             known,
             song.bpm,
@@ -91,8 +91,12 @@ fn main() {
                 "WRONG"
             },
             song.beats.len(),
-            song.sections.len(),
-            song.downbeat,
+            song.bars.len(),
+            song.parts
+                .iter()
+                .map(|p| format!("{}{}", &format!("{:?}", p.phase)[..1], (b'a' + p.group.min(25)) as char))
+                .collect::<Vec<_>>()
+                .join(" "),
             song.duration,
         );
     }
