@@ -120,13 +120,19 @@ fn main() -> anyhow::Result<()> {
         log::info!("could not open a browser ({e}); open {} yourself", engine.url);
     }
 
-    // Wait for Ctrl+C on a small runtime of our own; the engine has its own.
-    tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()?
-        .block_on(async {
-            let _ = tokio::signal::ctrl_c().await;
-        });
+    // Wait for Ctrl+C, or for darkRGB to ask to close (after an update),
+    // on a small runtime of our own; the engine has its own.
+    let shared = engine.shared.clone();
+    let waiting = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+    waiting.block_on(async {
+        let asked = tokio::task::spawn_blocking(move || shared.wait_for_quit());
+        tokio::select! {
+            _ = tokio::signal::ctrl_c() => {}
+            _ = asked => {}
+        }
+    });
+    // The thread waiting to be asked is not waited for.
+    waiting.shutdown_background();
     engine.shutdown();
     Ok(())
 }

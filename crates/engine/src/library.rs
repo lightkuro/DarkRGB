@@ -26,7 +26,7 @@ pub const MAX_PATTERNS: usize = 200;
 pub const MAX_PALETTES: usize = 100;
 
 /// What the user has kept to use in any show.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Saved {
     /// Next id to hand out, for patterns and palettes alike.
     #[serde(default)]
@@ -44,6 +44,13 @@ pub struct Saved {
     /// The music player's songs, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub music: Vec<crate::music::Track>,
+    /// Look for a newer version at start and once a day.
+    #[serde(default = "yes")]
+    pub check_updates: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// One effect with its settings, or a whole look of several.
@@ -66,6 +73,20 @@ pub struct SavedPalette {
     pub name: String,
     /// The colours, written as a palette setting holds them.
     pub value: String,
+}
+
+impl Default for Saved {
+    fn default() -> Self {
+        Self {
+            next_id: 0,
+            patterns: Vec::new(),
+            palettes: Vec::new(),
+            pinned_effects: Vec::new(),
+            hidden_effects: Vec::new(),
+            music: Vec::new(),
+            check_updates: true,
+        }
+    }
 }
 
 impl Saved {

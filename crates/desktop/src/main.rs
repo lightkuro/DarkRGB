@@ -80,6 +80,12 @@ fn main() {
             let url = match started {
                 Ok(running) => {
                     let url = running.url.clone();
+                    // darkRGB closes itself after starting an update.
+                    let (shared, handle) = (running.shared.clone(), app.handle().clone());
+                    std::thread::spawn(move || {
+                        shared.wait_for_quit();
+                        handle.exit(0);
+                    });
                     *engine.lock().unwrap() = Some(running);
                     url
                 }

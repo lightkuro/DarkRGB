@@ -560,6 +560,8 @@ export interface Status {
   };
   /** A window is sharing the screen with the engine now. */
   screen?: boolean;
+  /** Looking for, fetching and installing a newer version. */
+  update?: UpdateStatus;
   /** MIDI controllers: whether there is MIDI at all, which are heard, the last thing heard. */
   midi?: { available: boolean; ports: string[]; learning: LearnTarget | null; last: string | null };
 }
@@ -639,6 +641,19 @@ export interface Track {
 }
 
 export type Repeat = "all" | "one" | "off";
+
+export interface UpdateStatus {
+  state: "idle" | "checking" | "latest" | "available" | "downloading" | "installing" | "restart" | "failed";
+  current: string;
+  latest: string | null;
+  notes: string;
+  page: string;
+  install: "windows_setup" | "app_image" | "deb" | "manual" | null;
+  got: number;
+  total: number;
+  error: string | null;
+  automatic: boolean;
+}
 
 export interface PlayerStatus {
   current: string | null;
@@ -891,6 +906,9 @@ export type Command =
   | { type: "add_scene_set"; name: string }
   | { type: "add_pack"; name: string }
   | { type: "screen_frame"; width: number; height: number; rgb: string }
+  | { type: "check_update" }
+  | { type: "install_update" }
+  | { type: "set_update_check"; on: boolean }
   | { type: "play_track"; file: string; from?: number }
   | { type: "player_pause" }
   | { type: "player_resume" }

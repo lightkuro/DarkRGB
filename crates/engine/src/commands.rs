@@ -297,6 +297,15 @@ pub enum Command {
     TimelineSync {
         position: f64,
     },
+    /// Looks for a newer version of darkRGB. Handled by the app, and only
+    /// from this computer, as are the next two.
+    CheckUpdate,
+    /// Downloads and installs the newer version found; darkRGB then closes.
+    InstallUpdate,
+    /// Whether to look for a newer version at start and once a day.
+    SetUpdateCheck {
+        on: bool,
+    },
     /// Plays a song from the music player's list, from the start or from
     /// `from` seconds. The rest of the player's commands follow. All are
     /// handled by the app.
@@ -1475,6 +1484,9 @@ fn change(show: &mut Show, command: &Command) -> Result<(), String> {
         | Command::SetPlayer { .. }
         | Command::RemoveTrack { .. }
         | Command::MoveTrack { .. } => Err("the music player is the app's, not the show's".into()),
+        Command::CheckUpdate | Command::InstallUpdate | Command::SetUpdateCheck { .. } => {
+            Err("updating is the app's business, not the show's".into())
+        }
         Command::ScreenFrame { .. } | Command::ScreenStop => {
             Err("the screen is shared with the engine, not the show".into())
         }

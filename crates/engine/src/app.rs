@@ -222,6 +222,10 @@ pub struct Shared {
     pub music: Mutex<crate::music::Music>,
     /// This, for starting threads from a borrowed `Shared`.
     pub(crate) me: std::sync::Weak<Shared>,
+    /// Looking for, fetching and installing a newer version.
+    pub update: Mutex<crate::update::Updater>,
+    /// Set when darkRGB should close itself, as after an update.
+    quit: (Mutex<bool>, std::sync::Condvar),
     pub live_rev: watch::Sender<u64>,
     started: Instant,
 }
@@ -264,6 +268,8 @@ impl Shared {
             base_scene: Mutex::new(None),
             live_rev: watch::Sender::new(1),
             music: Mutex::new(crate::music::Music::default()),
+            update: Mutex::new(crate::update::Updater::default()),
+            quit: (Mutex::new(false), std::sync::Condvar::new()),
             started: Instant::now(),
         })
     }
@@ -292,6 +298,21 @@ impl Shared {
     }
 
     /// Seconds since the engine started: the clock the live state runs on.
+    /// Asks whatever runs darkRGB (the window, or the terminal program)
+    /// to close it, cleanly.
+    pub fn request_quit(&self) {
+        *self.quit.0.lock().unwrap() = true;
+        self.quit.1.notify_all();
+    }
+
+    /// Waits until darkRGB is asked to close.
+    pub fn wait_for_quit(&self) {
+        let mut asked = self.quit.0.lock().unwrap();
+        while !*asked {
+            asked = self.quit.1.wait(asked).unwrap();
+        }
+    }
+
     pub fn now(&self) -> f64 {
         self.started.elapsed().as_secs_f64()
     }
@@ -402,6 +423,29 @@ impl Shared {
             | Command::SetPlayer { .. }
             | Command::RemoveTrack { .. }
             | Command::MoveTrack { .. } => return self.player_command(command),
+            Command::CheckUpdate => {
+                if let Some(me) = self.me.upgrade() {
+                    me.check_for_update();
+                }
+                return Ok(None);
+            }
+            Command::InstallUpdate => {
+                return match self.me.upgrade() {
+                    Some(me) => me.install_update(),
+                    None => Ok(None),
+                };
+            }
+            Command::SetUpdateCheck { on } => {
+                let on = *on;
+                if self.library.is_some() {
+                    return self.change_saved(|saved| {
+                        saved.check_updates = on;
+                        Ok(())
+                    });
+                }
+                self.saved.lock().unwrap().check_updates = on;
+                return Ok(None);
+            }
             Command::TimelineStop => return self.timeline_stop(),
             Command::TimelineSeek { position } => return self.timeline_seek(*position),
             Command::TimelineSync { position } => {
@@ -2844,7 +2888,11 @@ mod tests {
             "{track:?}"
         );
         assert_eq!(track.name, "Kick loop");
-        assert_eq!(library.load_saved().music, std::slice::from_ref(&track), "kept with the library");
+        assert_eq!(
+            library.load_saved().music,
+            std::slice::from_ref(&track),
+            "kept with the library"
+        );
 
         // Played from ten seconds in, it is heard from the file.
         shared

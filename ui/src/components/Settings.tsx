@@ -822,11 +822,22 @@ function ShowFile({ show }: { show: Show }) {
 }
 
 /** Renders the few Markdown features the changelog uses. */
+/** A line of notes with its **bold** parts and [links](url) shown as such. */
+function inline(text: string): ReactNode[] {
+  return text.split(/(\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\))/).map((part, k) => {
+    if (part.startsWith("**") && part.endsWith("**")) return <strong key={k}>{part.slice(2, -2)}</strong>;
+    const link = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(part);
+    // Links to files in the source are shown as their words only.
+    if (link) return link[2]!.startsWith("http") ? <a key={k} href={link[2]} target="_blank" rel="noreferrer">{link[1]}</a> : link[1];
+    return part;
+  });
+}
+
 function Notes({ text }: { text: string }) {
   const blocks: ReactNode[] = [];
   let items: string[] = [];
   const flush = () => {
-    if (items.length) blocks.push(<ul key={blocks.length}>{items.map((i, k) => <li key={k}>{i}</li>)}</ul>);
+    if (items.length) blocks.push(<ul key={blocks.length}>{items.map((i, k) => <li key={k}>{inline(i)}</li>)}</ul>);
     items = [];
   };
   for (const line of text.split("\n")) {
@@ -841,10 +852,88 @@ function Notes({ text }: { text: string }) {
     }
     flush();
     if (line.startsWith("## ")) blocks.push(<h4 key={blocks.length}>{line.slice(3)}</h4>);
-    else if (line.trim() && !line.startsWith("# ")) blocks.push(<p key={blocks.length}>{line}</p>);
+    else if (line.trim() && !line.startsWith("# ")) blocks.push(<p key={blocks.length}>{inline(line)}</p>);
   }
   flush();
   return <>{blocks}</>;
+}
+
+const HOW: Record<string, string> = {
+  windows_setup: "The setup program opens and darkRGB closes; open darkRGB again when the setup is done.",
+  app_image: "The new AppImage takes this one's place, and darkRGB starts again.",
+  deb: "You will be asked for this computer's password, then darkRGB starts again.",
+  manual: "This copy was not installed, so the release page opens to download the new one.",
+};
+
+/** Looking for a newer version, and installing it when asked. */
+function Updates() {
+  const status = useStatus();
+  const update = status?.update;
+  const here = status?.remote ? status.remote.local : true;
+  if (!update) return null;
+  if (!here) return <p className="hint">darkRGB is updated on the computer it runs on.</p>;
+  const busy = ["checking", "downloading", "installing", "restart"].includes(update.state);
+  const said: Record<string, string> = {
+    idle: "",
+    checking: "Looking for a newer version…",
+    latest: `${update.current} is the newest version.`,
+    available: `darkRGB ${update.latest} is out. This is ${update.current}.`,
+    downloading: `Downloading ${update.latest}…`,
+    installing: `Installing ${update.latest}…`,
+    restart: "Closing darkRGB to finish the update…",
+    failed: update.error ?? "That did not work.",
+  };
+  return (
+    <div className="updates">
+      <h3>Updates</h3>
+      {said[update.state] && (
+        <p className={update.state === "failed" ? "callout error" : update.state === "available" ? "callout note" : "hint"}>
+          {said[update.state]}
+        </p>
+      )}
+      {update.state === "downloading" && update.total > 0 && (
+        <div className="update-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((100 * update.got) / update.total)}>
+          <div style={{ width: `${(100 * update.got) / update.total}%` }} />
+        </div>
+      )}
+      {update.state === "available" && (
+        <>
+          <p className="hint">{HOW[update.install ?? "manual"]} The show is saved first.</p>
+          {update.notes && (
+            <details className="update-notes">
+              <summary>What's new in {update.latest}</summary>
+              <div className="notes-body">
+                <Notes text={update.notes} />
+              </div>
+            </details>
+          )}
+        </>
+      )}
+      <div className="update-actions">
+        {update.state === "available" ? (
+          <button type="button" className="button small" onClick={() => engine.send({ type: "install_update" })}>
+            Update to {update.latest}
+          </button>
+        ) : (
+          <button type="button" className="button small" disabled={busy} onClick={() => engine.send({ type: "check_update" })}>
+            Look for updates
+          </button>
+        )}
+        {update.page && (
+          <a className="text-button" href={update.page} target="_blank" rel="noreferrer">
+            Release page
+          </a>
+        )}
+      </div>
+      <div className="field inline">
+        <span>
+          Look for updates by itself
+          <span className="hint"> When darkRGB starts and once a day. It asks GitHub what the newest version is; nothing is installed without the button.</span>
+        </span>
+        <Switch checked={update.automatic} label="Look for updates by itself" onChange={(on) => engine.send({ type: "set_update_check", on })} />
+      </div>
+    </div>
+  );
 }
 
 function About() {
@@ -870,6 +959,7 @@ function About() {
         was changed. Zones, transitions, blur, the light-by-light view and the GIF player are here because LedFx has
         them. Thank you. Thanks also to WLED and to OpenRGB. Help, under Credits, lists them all.
       </p>
+      <Updates />
       <h3>What's new</h3>
       <div className="notes-body">
         <Notes text={changelog} />

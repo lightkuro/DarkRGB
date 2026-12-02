@@ -4921,3 +4921,41 @@ input.number {
     display: none;
   }
 }
+
+/* ----- Updates */
+.update-actions {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin: 8px 0;
+}
+.update-progress {
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line, #2a2e37);
+  overflow: hidden;
+  margin: 6px 0;
+}
+.update-progress div {
+  height: 100%;
+  background: var(--accent, #f5a623);
+}
+.update-notes summary {
+  cursor: pointer;
+  font-size: 13px;
+  margin: 4px 0;
+}
+.update-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: none;
+  background: var(--accent, #f5a623);
+  color: #111;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}

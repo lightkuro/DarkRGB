@@ -18,6 +18,7 @@ pub mod music;
 pub mod pairing;
 pub mod render_loop;
 pub mod server;
+pub mod update;
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
@@ -219,6 +220,22 @@ impl Engine {
             });
         }
 
+        // A look for a newer version shortly after starting, then once a
+        // day, unless switched off.
+        {
+            let shared = Arc::downgrade(&shared);
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_secs(20));
+                loop {
+                    let Some(s) = shared.upgrade() else { return };
+                    if s.saved.lock().unwrap().check_updates && std::env::var_os("DARKRGB_NO_UPDATE_CHECK").is_none() {
+                        s.check_for_update();
+                    }
+                    drop(s);
+                    std::thread::sleep(Duration::from_secs(24 * 60 * 60));
+                }
+            });
+        }
         Ok(Self {
             shared,
             url: format!("http://127.0.0.1:{port}"),
@@ -272,7 +289,7 @@ async fn save_when_changed(shared: Arc<Shared>) {
     }
 }
 
-fn save_now(shared: &Shared) {
+pub(crate) fn save_now(shared: &Shared) {
     shared.save();
 }
 

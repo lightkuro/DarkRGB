@@ -666,6 +666,7 @@ fn status_message(shared: &Shared, here: &Here) -> String {
         "show_file": shared.save_path.lock().unwrap().as_ref().map(|p| p.display().to_string()),
         "remote": remote_status(shared, here),
         "screen": darkrgb_core::screen::latest().is_some(),
+        "update": shared.update_status(),
     })
     .to_string()
 }
@@ -787,6 +788,14 @@ fn handle(
     };
     if matches!(command, Command::SetRemote { .. }) && !local {
         let refusal = "whether other devices may connect can only be changed on the computer itself";
+        return result_message(id.as_ref(), Err(refusal.into()));
+    }
+    if matches!(
+        command,
+        Command::CheckUpdate | Command::InstallUpdate | Command::SetUpdateCheck { .. }
+    ) && !local
+    {
+        let refusal = "darkRGB can only be updated from the computer it runs on";
         return result_message(id.as_ref(), Err(refusal.into()));
     }
     if let Command::Trigger { binding, down } = command {

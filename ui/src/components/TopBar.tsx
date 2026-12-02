@@ -1,9 +1,9 @@
-import { ChevronDown, Monitor, Music, Pencil, Play, Power, Redo2, Settings as Gear, Sun, Undo2 } from "lucide-react";
+import { ArrowUpCircle, ChevronDown, Monitor, Music, Pencil, Play, Power, Redo2, Settings as Gear, Sun, Undo2 } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { screenShare, stopSharing } from "../screenShare";
 import { MusicButton } from "./Music";
 import { HelpButton } from "./Help";
-import { engine, libraryOpen, perFrame, settingsPage, useHistory, useShow, useView, viewPref } from "../engine";
+import { engine, libraryOpen, perFrame, settingsPage, useHistory, useShow, useStatus, useView, viewPref } from "../engine";
 import { AudioMeter } from "./AudioMeter";
 import { Keycap, useBinding } from "./Keys";
 import { Slider } from "./ui";
@@ -123,6 +123,7 @@ export function TopBar() {
         </div>
         <span className="master-value">{Math.round(brightness * 100)}%</span>
         <SharingScreen />
+        <UpdateButton />
         <MusicButton />
         <button
           type="button"
@@ -163,6 +164,24 @@ function SharingScreen() {
       onClick={stopSharing}
     >
       <Monitor size={16} aria-hidden />
+    </button>
+  );
+}
+
+/** Shown when a newer version of darkRGB is out: opens the About page to update. */
+function UpdateButton() {
+  const status = useStatus();
+  const update = status?.update;
+  const here = status?.remote ? status.remote.local : true;
+  if (!here || !update || !["available", "downloading", "installing"].includes(update.state)) return null;
+  return (
+    <button
+      type="button"
+      className="update-button"
+      title={`darkRGB ${update.latest} is out. Click to see what is new and update.`}
+      onClick={() => settingsPage.set("about")}
+    >
+      <ArrowUpCircle size={14} aria-hidden /> {update.state === "available" ? `Update to ${update.latest}` : "Updating…"}
     </button>
   );
 }

@@ -32,6 +32,7 @@ midir = "0.11.1"
 getrandom = "0.3.4"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 gif = { version = "0.14.2", default-features = false, features = ["std"] }
+sha2 = "0.10"
 
 [dev-dependencies]
 darkrgb-sim = { path = "../sim" }
