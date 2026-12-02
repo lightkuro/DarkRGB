@@ -198,6 +198,8 @@ const TOPICS: Topic[] = [
       "Reactions to a sound cannot be early. Things timed to the beat can: \"Lights lead the beat by\", in Settings under Sound, runs them a little ahead so they land with the kick. It is off until you set it. If your speakers themselves are late (Bluetooth), use \"Light delay\" instead.",
       { head: "Correcting the beat" },
       "In the Live view: ÷2 and ×2 for half and double time, the arrows to nudge it earlier or later, Tap to tap it in, and Beat 1 on the first beat of a bar. \"Follow the music\" undoes them.",
+      { head: "The music player" },
+      "The music button at the top opens the player. Add songs from this computer (MP3, WAV, OGG, FLAC, M4A) with \"Add songs\" or by dropping them on it. darkRGB keeps a copy, plays them in this window, and reads each one whole first. While a song plays, the lights hear the song itself instead of the computer's sound: its exact beat, found over the whole song, and nothing else mixed in. \"Lights hear the song itself\" switches that off. Right-click a song to move it or take it out of the list. On a phone used as a remote, the player drives the computer's; the sound plays on the computer.",
       { head: "A new song, and holding the tempo" },
       "\"New song\" tells darkRGB the song has changed: it forgets the last song's tempo and listens afresh. \"Lock\" holds the tempo where it is, and the arrow beside it locks it to one you type, until you press it again; useful when a song has a long break or a beat the listening gets wrong. Both are in the Live view, beside the beat.",
     ],
@@ -267,6 +269,22 @@ const TOPICS: Topic[] = [
           "A show can keep hours: lit from one time of day to another.",
         ],
       },
+    ],
+  },
+  {
+    id: "updates",
+    title: "Updating darkRGB",
+    blocks: [
+      "When a newer version is out, an \"Update to…\" button appears at the top. Settings, About, has the same, and \"Look for updates\" to ask now.",
+      {
+        list: [
+          "On Windows the setup program opens and darkRGB closes; open it again when the setup is done.",
+          "As an AppImage on Linux, the new one takes this one's place and darkRGB starts again.",
+          "Installed from the .deb on Linux, you are asked for the computer's password, then darkRGB starts again.",
+          "Run from the plain programs, the release page opens to download the new version.",
+        ],
+      },
+      "The show is saved first. The download is checked against the release's list of checksums and thrown away if it does not match. darkRGB looks for a newer version when it starts and once a day; switch that off under About. Nothing is installed without the button.",
     ],
   },
   {

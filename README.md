@@ -29,7 +29,7 @@ Or start blank. The kind of show only decides what it begins with; everything ca
 
 ## Status
 
-Version 0.12.0. Audio-reactive mode and live control are both complete enough to run a show with:
+Version 0.13.0. Audio-reactive mode and live control are both complete enough to run a show with:
 forty-nine ready-made scenes and four sets of six for kinds of music, sixty-four effects (twenty-three of
 them LedFx's own), pads, keys and MIDI controllers, autopilot, any slider tied to the music, and undo. The
 timeline plays, records and edits, and has not yet been used for a whole show by anyone.
@@ -50,6 +50,8 @@ An outside review of 0.6.0 put real hardware first among its concerns; see [docs
 | Installers | `.deb` and AppImage build | the setup program builds in CI (4 MB); not yet installed by anyone |
 | Power limit, colour order, delay, smoother dimming | checked against a test receiver | the same code; not yet run |
 | Timeline | plays against a song in a browser and in the app window; recording and editing checked | not yet run |
+| Music player | plays in a browser, the lights hear the song from the file; checked with real songs | not yet run |
+| Update button | an AppImage swapped and restarted in the app window, against a stand-in release | the setup program path not yet run |
 
 The song-energy tracking and the drop detection have met few real songs so far, so expect them to need
 tuning. Some songs still trip the beat: it can sit on the off-beat, and a fast song can be read at two
@@ -120,6 +122,9 @@ What works today:
 - A light-by-light view, each light a card with its own picture and effects, and right-click menus on
   lights, effects, scenes and pads.
 - New song and Lock for the beat: listen afresh when the song changes, or hold the tempo.
+- A music player: songs kept and played in darkRGB, each read whole before it plays, so the lights hear the
+  song itself with its exact beat rather than the speakers' sound.
+- An update button that installs a newer published version and starts darkRGB again.
 - MIDI controllers: any pad can learn a note, and knobs and faders can drive brightness, speed, sensitivity
   and the four faders.
 - A phone or tablet on the same network as a remote, after giving a six-digit code shown on the computer.

@@ -550,6 +550,39 @@ exactly, preceded by a list of that many LEDs that ends exactly where the count 
 
 It has been tested against a stand-in server written from the same document, not against OpenRGB.
 
+### The music player
+
+Songs added to the player are kept in the songs folder (named after their contents, like the timeline's
+song) and listed with the library (`Saved.music`). The window plays the sound and sends `player_sync` four
+times a second; the engine keeps the player's state (`crates/engine/src/music.rs`) and tells clients in the
+`live` message.
+
+Before a song plays, the engine decodes it (`crates/audio/src/decode.rs`, through `symphonia`: MP3, AAC
+and M4A, FLAC, Vorbis, WAV) and reads it whole (`crates/audio/src/song.rs`): the live analyser is run over
+it once, its onset strength gives the tempo (the same comb and prior as live, over the whole song), and the
+beats are placed by Ellis's dynamic programme (tightness 100, as librosa), shifted 18 ms to sit on the
+hits. Bars start on the beat of four where the bass hits most; section changes are moved back to the bar
+line they began on. The reading is kept beside the song (`<file>.beats.json`). On the fifteen test songs:
+tempo right for 12, beat F-measure 71% (live listening: about 69%), about a second a song.
+
+While a song plays (the player's, or the timeline's), `Shared::heard` gives the lights the sound from the
+file at the place the window is playing, through an analyser of its own that is fed up to that place
+(after a jump it starts again four seconds before), with the beat, the tempo, the sections and drops
+taken from the reading. The beat clock, nudges and lead time apply on top as for live sound. Without a
+reading yet, or with "Lights hear the song itself" off, the capture is used as before.
+
+### Updating
+
+`crates/engine/src/update.rs` asks `api.github.com/repos/lightkuro/DarkRGB/releases/latest` (published,
+not draft) through the system's `curl`, so no TLS library is built in and the system's proxy and
+certificates apply. A newer version's file is chosen by how this copy runs (setup program on Windows,
+AppImage when `APPIMAGE` is set, `.deb` when the program is under `/usr/`, otherwise the page is opened),
+downloaded, and checked against the release's `SHA256SUMS.txt`. The AppImage is swapped in one rename;
+the `.deb` is installed with `pkexec dpkg -i`. darkRGB then asks to close (`Shared::request_quit`, which
+the window and the terminal program wait on) and starts the new copy two seconds later. Only this
+computer may check or install. `DARKRGB_UPDATE_URL` points it at a stand-in for tests;
+`DARKRGB_NO_UPDATE_CHECK` stops the daily check.
+
 ### Serial strips
 
 A device of kind `serial` is a strip on a serial port, driven by a board (Arduino, ESP, a WLED board on
@@ -692,8 +725,9 @@ with a `media/` folder for songs and images. Shared shows leave the songs out.
 | Local networks | `if-addrs` | For suggesting addresses and scanning |
 | Frame pacing | `spin_sleep` | |
 | Serial ports | `serialport` 4, without udev | Adalight strips |
+| Decoding songs | `symphonia` 0.5 | MP3, AAC/M4A, FLAC, Vorbis, WAV; pure Rust |
+| Checksums | `sha2` | For downloaded updates |
 
-Planned: `symphonia` (song decoding).
 
 Pictures need no crate: the browser shrinks the chosen image and sends plain pixels, which travel as text in
 the effect's setting (`picture.rs`). Installers come from the Tauri bundler, configured in

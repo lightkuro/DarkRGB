@@ -1,5 +1,22 @@
 # What's new
 
+## 0.13.0
+
+- **A music player.** The new button at the top opens it. Add songs from this computer (MP3, WAV, OGG,
+  FLAC, M4A) and play them in darkRGB, with a list, shuffle, repeat, a volume and a bar to jump about.
+  The top bar shows what is playing with play and next.
+- **The lights hear the song itself.** Before a song plays, darkRGB reads all of it: its tempo, every beat
+  and where its parts change. While it plays, the lights take their sound straight from the file at the
+  place being played, instead of from what the speakers give back: no capture to set up, nothing else
+  mixed in, and the beat exact from the first bar. On fifteen test songs the tempo of the whole song was
+  right for twelve, and the beats matched the reference beats better than listening live. The timeline's
+  song is heard the same way. A switch in the player goes back to the computer's sound.
+- **Update button.** When a newer version is published, "Update to…" appears at the top. It downloads
+  the version that suits how darkRGB was installed, checks it against the release's checksums, installs
+  it and starts darkRGB again (on Windows, the setup program takes over). darkRGB looks for one when it
+  starts and once a day; this can be switched off under Settings, About.
+- What's new and release notes show bold text and links properly.
+
 ## 0.12.0
 
 LedFx's own effects, calmer scenes that follow the music, and better listening. LedFx is free software
