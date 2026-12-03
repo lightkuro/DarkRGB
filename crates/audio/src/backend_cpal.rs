@@ -28,12 +28,28 @@ pub(crate) fn list_inputs() -> Vec<InputDevice> {
 }
 
 pub(crate) fn open(source: &str) -> Result<Open, String> {
-    let (device, config, device_name, following) = if source == SYSTEM_SOURCE {
-        system_source()?
-    } else {
-        chosen_input(source)?
-    };
+    if source != SYSTEM_SOURCE {
+        return open_source(chosen_input(source)?);
+    }
+    // The system default is first opened as "whatever the default is", which
+    // Windows can reroute by itself. Some devices refuse to be opened that
+    // way (a Bluetooth speaker answered "Cannot change thread mode after it
+    // is set"), so the same device is then opened by its own id instead.
+    // darkRGB notices a change of default itself either way (`health`).
+    let first = system_source().and_then(open_source);
+    match first {
+        Ok(open) => Ok(open),
+        Err(first_error) => match default_by_id() {
+            Some(source) => open_source(source).map_err(|second| {
+                log::warn!("audio: opening the default output failed ({first_error}), and by its id ({second})");
+                second
+            }),
+            None => Err(first_error),
+        },
+    }
+}
 
+fn open_source((device, config, device_name, following): Source) -> Result<Open, String> {
     let sample_rate = config.sample_rate();
     let channels = config.channels();
     // Room for two seconds, far more than the worker ever leaves unread.
@@ -128,6 +144,20 @@ fn system_source() -> Result<Source, String> {
         .map_err(|e| format!("Could not read the settings of {name}: {e}"))?;
     let following = device.id().ok().map(|id| id.to_string());
     Ok((device, config, name, following))
+}
+
+/// The current default output, as the device itself rather than as "the
+/// default".
+fn default_by_id() -> Option<Source> {
+    let host = cpal::default_host();
+    let id = host.default_output_device()?.id().ok()?;
+    let device = host.device_by_id(&id)?;
+    let name = device_name(&device);
+    let config = device
+        .default_output_config()
+        .inspect_err(|e| log::warn!("audio: could not read the settings of {name} by its id: {e}"))
+        .ok()?;
+    Some((device, config, name, Some(id.to_string())))
 }
 
 fn chosen_input(id: &str) -> Result<Source, String> {
