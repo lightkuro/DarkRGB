@@ -126,19 +126,20 @@ code {
   border-radius: 50%;
 }
 
+/* Red, green and blue, in that order: the light an RGB LED makes. */
 .logo i:nth-child(1) {
-  background: var(--accent);
-  box-shadow: 0 0 8px var(--accent);
+  background: #ff3b47;
+  box-shadow: 0 0 8px #ff3b47;
 }
 
 .logo i:nth-child(2) {
-  background: #ff5d8f;
-  box-shadow: 0 0 8px #ff5d8f;
+  background: #22d46a;
+  box-shadow: 0 0 8px #22d46a;
 }
 
 .logo i:nth-child(3) {
-  background: var(--teal);
-  box-shadow: 0 0 8px var(--teal);
+  background: #2f6bff;
+  box-shadow: 0 0 8px #2f6bff;
 }
 
 .brand-name {

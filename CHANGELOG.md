@@ -25,6 +25,8 @@ Pause, Stop and Output in place of Blackout, and a layout made for phones.
   highlighted in the scenes bar again. A narrow window or a tablet no longer scrolls sideways or hides the
   scenes. On Windows, a Bluetooth speaker or headphones that will not open as "the default" are opened by
   name instead.
+- **The logo's colours.** The three dots are now red, green and blue, in that order, in the app, its icon
+  and the browser tab.
 
 ## 0.15.0
 
