@@ -165,6 +165,11 @@ What is live and not saved lives in `crates/engine/src/live.rs`, as pure logic w
 - **Fired effects.** Firing raises the beat and hit signals for one layer only, for a moment (`Cues`, passed
   to `Renderer::render_with`), so that effect goes off and the others do not. A layer set to react **only
   when fired** hears silence otherwise (`Sound.manual`).
+- **Test patterns** (`Live::test`, `darkrgb_core::test_pattern`; not saved). The render loop draws the
+  pattern over a copy of the frame (the show's, or black) in a renderer of its own and sends that, whatever
+  Play, Stop and Output say; Disconnect still sends nothing. LEDs are counted along each light's wiring
+  (`Fixture::cells` gives a matrix LED's column and row), so a pattern shows how a light is wired, not how
+  it is drawn.
 - **Play, Pause, Stop, Output, Disconnect** (`Live::run`, `output_off`, `disconnected`; not saved). The
   engine starts **stopped**: the lights are sent black and the preview shows one still frame of the show,
   drawn as if to quiet music, dimmed. **Pause** stops the show clock and holds the sound as it was, so every

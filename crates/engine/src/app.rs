@@ -448,6 +448,20 @@ impl Shared {
                 self.bump_live();
                 return Ok(None);
             }
+            Command::SetTest { test } => {
+                let mut test = test.clone();
+                if let Some(test) = &mut test {
+                    test.mend();
+                    if let Some(light) = test.light
+                        && !self.show.lock().unwrap().fixtures.iter().any(|f| f.id == light)
+                    {
+                        return Err("that light is not in the show".into());
+                    }
+                }
+                self.live.lock().unwrap().test = test;
+                self.bump_live();
+                return Ok(None);
+            }
             Command::ForgetAllDevices => {
                 if let Some(pairing) = self.pairing.get() {
                     pairing.forget_all();

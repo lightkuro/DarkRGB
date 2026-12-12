@@ -970,6 +970,13 @@ pub enum Command {
         #[serde(default)]
         connected: Option<bool>,
     },
+    /// Shows a test pattern on one light or all of them, in place of the
+    /// show, until it is ended (`test` left out). For finding and wiring
+    /// lights; not part of the show. Handled by the app.
+    SetTest {
+        #[serde(default)]
+        test: Option<darkrgb_core::test_pattern::Test>,
+    },
     SetAudio {
         source: Option<String>,
         sensitivity: Option<f32>,
@@ -1514,6 +1521,7 @@ fn change(show: &mut Show, command: &Command) -> Result<(), String> {
         | Command::ForgetDevice { .. }
         | Command::ForgetAllDevices => Err("that command needs the network".into()),
         Command::SetRun { .. } => Err("playing and stopping belong to the engine, not the show".into()),
+        Command::SetTest { .. } => Err("test patterns belong to the engine, not the show".into()),
         Command::TimelinePlay { .. }
         | Command::TimelineStop
         | Command::TimelineSeek { .. }

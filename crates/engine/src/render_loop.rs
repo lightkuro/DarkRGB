@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use darkrgb_core::safety::FlashGuard;
-use darkrgb_core::{AudioFeatures, Renderer, Show};
+use darkrgb_core::{AudioFeatures, Renderer, Rgb, Show};
 use darkrgb_output::Outputs;
 
 use crate::app::Shared;
@@ -145,6 +145,9 @@ fn frames(shared: &Arc<Shared>, stop: &AtomicBool) {
     // Holds black for every light: what they are sent while the show is
     // stopped or the output is off.
     let mut dark = Renderer::new();
+    // What a test pattern sends: the show's frame (or black) with the
+    // pattern drawn over it.
+    let mut tested = Renderer::new();
     // While stopped, the still picture the preview shows needs drawing
     // again only when the show changes.
     let mut still_drawn = false;
@@ -228,6 +231,7 @@ fn frames(shared: &Arc<Shared>, stop: &AtomicBool) {
             needs_sync = false;
             renderer.sync(&show);
             dark.sync(&show);
+            tested.sync(&show);
             if let Some(blind) = &mut blind {
                 blind.sync(&base);
             }
@@ -248,7 +252,7 @@ fn frames(shared: &Arc<Shared>, stop: &AtomicBool) {
         last_frame = frame_start;
         let now = shared.now();
         let heard = delay.step(now, shared.heard(), show.audio.delay_ms);
-        let (audio, launch, cues, run, output, connected, idle_changed, timeline) = {
+        let (audio, launch, cues, run, output, connected, idle_changed, timeline, test) = {
             let mut live = shared.live.lock().unwrap();
             // Two things about the beat that the show decides.
             live.lead_ms = base.audio.lead_ms;
@@ -291,6 +295,7 @@ fn frames(shared: &Arc<Shared>, stop: &AtomicBool) {
                 !live.disconnected,
                 idle_changed,
                 timeline,
+                live.test.clone(),
             )
         };
         last_now = now;
@@ -357,14 +362,36 @@ fn frames(shared: &Arc<Shared>, stop: &AtomicBool) {
         }
         // Disconnected, nothing at all is sent, so the lights go back to
         // their own. Stopped or with the output off, they are sent black.
+        // A test pattern shows whatever the transport says: it was asked
+        // for to be seen. The lights it leaves alone get the show, or black.
+        let lights_dark = run == Run::Stopped || !output;
+        if let Some(test) = &test {
+            let frame = tested.frame_mut();
+            match renderer.frame() {
+                show_frame if test.others && !lights_dark && show_frame.len() == frame.len() => {
+                    frame.copy_from_slice(show_frame)
+                }
+                _ => frame.fill(Rgb::BLACK),
+            }
+            test.paint(&show, frame, frame_start.duration_since(started).as_secs_f64());
+        }
         if connected {
-            let lights_dark = run == Run::Stopped || !output;
-            outputs.send(&show, if lights_dark { &dark } else { &renderer });
+            let sent = match (&test, lights_dark) {
+                (Some(_), _) => &tested,
+                (None, true) => &dark,
+                (None, false) => &renderer,
+            };
+            outputs.send(&show, sent);
         }
 
         let preview_every = (show.output.frame_rate / PREVIEW_RATE).max(1) as u64;
         if frame_index.is_multiple_of(preview_every) && shared.preview.receiver_count() > 0 {
-            blind.as_ref().unwrap_or(&renderer).preview_bytes(&mut preview_bytes);
+            let previewed = if test.is_some() {
+                &tested
+            } else {
+                blind.as_ref().unwrap_or(&renderer)
+            };
+            previewed.preview_bytes(&mut preview_bytes);
             let mut msg = message(MSG_PREVIEW, layout_serial, preview_bytes.len());
             msg.extend_from_slice(&preview_bytes);
             shared.preview.send_replace(msg.into());

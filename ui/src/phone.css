@@ -70,6 +70,9 @@ body:has(.app.phone) {
       .pad-popover,
       .phone-music,
       .sound-row,
+      .test-patterns,
+      .test-choice,
+      .stepper,
       input[type="text"],
       input[type="search"],
       select
@@ -1237,4 +1240,19 @@ button.list-row:active {
   .app.phone .pad-grid {
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   }
+}
+
+/* Test patterns, on the Lights page. */
+.app.phone .test-choice {
+  min-height: 52px;
+  font-size: 13px;
+}
+
+.app.phone .test-head {
+  min-height: 44px;
+  font-size: 15px;
+}
+
+.app.phone .stepper input {
+  width: 64px;
 }

@@ -48,6 +48,7 @@ import { shaping } from "./ShapeEditor";
 import { KindCards } from "./KindCards";
 import { clock } from "./Settings";
 import { openMenu, SEPARATOR } from "./ContextMenu";
+import { describeTest, testLabels } from "./TestPatterns";
 
 type Drag =
   | { kind: "pan"; startX: number; startY: number; view: View; moved: boolean }
@@ -566,6 +567,19 @@ export function Stage({ phone }: { phone?: "view" | "arrange" } = {}) {
             );
           })()}
         {box && <rect className="marquee" x={box.x} y={box.y} width={box.w} height={box.h} />}
+        {show &&
+          liveState.test &&
+          testLabels(liveState.test, show).map(({ at, number }) => {
+            const x = engine.positions[at * 2];
+            const y = engine.positions[at * 2 + 1];
+            if (x === undefined || y === undefined) return null;
+            const [sx, sy] = toScreen(x, y);
+            return (
+              <text key={at} className="led-number" x={sx} y={sy - 10}>
+                {number}
+              </text>
+            );
+          })}
       </svg>
 
       {glError && <p className="callout error stage-message">{glError}</p>}
@@ -603,7 +617,7 @@ export function Stage({ phone }: { phone?: "view" | "arrange" } = {}) {
         </div>
       )}
 
-      {show && fixtures.length > 0 && <RunBanner />}
+      {show && fixtures.length > 0 && (liveState.test ? <TestBanner /> : <RunBanner />)}
       {show && liveState.asleep && liveState.run !== "stopped" && fixtures.length > 0 && (
         <p className="stage-banner quiet" onPointerDown={keepFromStage}>
           Off by the show's hours. The lights come on at {clock(show.schedule.on)}.
@@ -755,6 +769,21 @@ export function Stage({ phone }: { phone?: "view" | "arrange" } = {}) {
 /** A press on a banner is the banner's: the stage underneath would take
  * the pointer for a drag, and its buttons would never be clicked. */
 const keepFromStage = (e: React.PointerEvent) => e.stopPropagation();
+
+/** While a test pattern shows: what it is, and a way to end it. */
+function TestBanner() {
+  const live = useLive();
+  const show = useShow();
+  if (!live.test || !show) return null;
+  return (
+    <p className="stage-banner test" onPointerDown={keepFromStage}>
+      Test pattern: {describeTest(live.test, show)}.{" "}
+      <button type="button" className="link-button" onClick={() => engine.send({ type: "set_test", test: null })}>
+        End test
+      </button>
+    </p>
+  );
+}
 
 /** Says over the preview when the lights are not showing what it shows:
  * stopped, paused, the output off, or every light disconnected. */

@@ -444,6 +444,29 @@ export interface Show {
 export type Run = "playing" | "paused" | "stopped";
 
 /** What is happening live, beyond what is saved in the show. */
+/** A test pattern, for finding and wiring lights. LEDs are counted along
+ * each light's wiring from 0 here; the interface shows them from 1. */
+export type TestPattern =
+  | { type: "one"; at: number }
+  | { type: "zebra"; every: number }
+  | { type: "blocks"; every: number; colours: "rgb" | "ryb" }
+  | { type: "middle" }
+  | { type: "quarters" }
+  | { type: "ends" }
+  | { type: "marks"; every: number }
+  | { type: "solid"; colour: "red" | "green" | "blue" | "white" }
+  | { type: "chase"; speed: number };
+
+export interface TestSetup {
+  pattern: TestPattern;
+  /** The light it shows on; null for every light. */
+  light: number | null;
+  /** How bright, 0 to 1: its own, not the show's brightness. */
+  level: number;
+  /** The other lights carry on with the show; otherwise they are dark. */
+  others: boolean;
+}
+
 export interface Live {
   /** Ids of the keys being held down. */
   held: number[];
@@ -457,6 +480,8 @@ export interface Live {
   output: boolean;
   /** Nothing is sent to the lights at all; they show their own. */
   disconnected: boolean;
+  /** The test pattern showing in place of the show, if any. */
+  test?: TestSetup | null;
   /** The music has stopped and the scene chosen for that is showing. */
   idle: boolean;
   /** The show's schedule has the lights off at this time of day. */
@@ -974,6 +999,7 @@ export type Command =
   | { type: "set_idle"; scene: number | null; after?: number }
   | { type: "set_master"; brightness?: number; limit?: number }
   | { type: "set_run"; run?: Run; output?: boolean; connected?: boolean }
+  | { type: "set_test"; test: TestSetup | null }
   | { type: "set_audio"; source?: string; sensitivity?: number; delay_ms?: number; dynamics?: number; lead_ms?: number }
   | { type: "save_scene"; name: string }
   | { type: "recall_scene"; id: number }

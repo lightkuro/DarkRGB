@@ -29,7 +29,7 @@ Or start blank. The kind of show only decides what it begins with; everything ca
 
 ## Status
 
-Version 0.16.0. Audio-reactive mode and live control are both complete enough to run a show with:
+Version 0.17.0. Audio-reactive mode and live control are both complete enough to run a show with:
 forty-nine ready-made scenes and four sets of six for kinds of music, sixty-four effects (twenty-three of
 them LedFx's own), pads, keys and MIDI controllers, autopilot, any slider tied to the music, and undo. The
 timeline plays, records and edits, and has not yet been used for a whole show by anyone.
@@ -113,6 +113,8 @@ What works today:
 - An update button that installs a newer published version and starts darkRGB again.
 - MIDI controllers: any pad can learn a note, and knobs and faders can drive brightness, speed, sensitivity
   and the four faders.
+- Test patterns to find and wire LEDs: one LED by its number, zebra stripes, colour blocks every few LEDs,
+  the middle, quarters, the ends, count marks, one colour and a chase, on one light or all of them.
 - Another computer, a phone or a tablet on the same network can open it, once switched on in Settings and
   after giving a six-digit code (or scanning a QR code) shown on the computer. Devices are remembered until
   forgotten. On a phone it has a layout of its own: tabs, a bar with the scene, the brightness and Next, and

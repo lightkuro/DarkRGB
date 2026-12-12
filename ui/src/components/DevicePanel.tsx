@@ -55,6 +55,7 @@ import { KeyAssign, Keycap } from "./Keys";
 import { shaping } from "./ShapeEditor";
 import { ConfirmButton, IconButton, NameField, Slider, Switch } from "./ui";
 import { openMenu, SEPARATOR } from "./ContextMenu";
+import { TestPatterns } from "./TestPatterns";
 
 function describe(fixtures: Fixture[], device: Device): string {
   const own = fixtures.filter((f) => f.device === device.id);
@@ -1934,6 +1935,8 @@ export function DevicePanel() {
           )}
         </ul>
       )}
+
+      <TestPatterns />
 
       {/* With no lights yet, the stage itself offers the ways to add one. */}
       {show.devices.length > 0 && (

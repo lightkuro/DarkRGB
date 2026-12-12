@@ -1,5 +1,18 @@
 # What's new
 
+## 0.17.0
+
+Test patterns, for finding and wiring LEDs.
+
+- **Test patterns** in the Lights panel, under the list of lights. Pick a light, or every light, and a
+  pattern: one LED by its number (with − and +, and Walk to step it along), zebra stripes, colour blocks
+  of red, green and blue (or red, yellow and blue) every 5 or any number, the middle, quarters (a matrix's
+  four corners), the ends (first green, last red), count marks every 10, one colour, and a chase.
+- They show at once, on the lights and on the stage, even while darkRGB is stopped, until you end them.
+  The stage numbers the LEDs a pattern marks. A pattern has its own brightness; on one light, the others
+  are dark, or play the show if you choose. Nothing about a test is saved in the show.
+- On a phone they are on the Lights page.
+
 ## 0.16.0
 
 darkRGB can now be opened from another computer, a phone or a tablet on the same network, it has Play,

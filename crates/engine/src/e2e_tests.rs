@@ -172,6 +172,94 @@ fn frames_arrive_at_a_steady_sixty_per_second() {
 }
 
 #[test]
+fn a_test_pattern_reaches_the_lights_whatever_the_transport_says() {
+    use darkrgb_core::test_pattern::{BlockColours, Pattern, Test};
+    let sim = Sim::start(SimConfig {
+        leds: 10,
+        ..SimConfig::default()
+    })
+    .unwrap();
+    let engine = Engine::start();
+    make_solid(&engine.shared, "#ffffff");
+    engine
+        .shared
+        .execute(&Command::AddDevice {
+            address: format!("127.0.0.1:{}", sim.http_port),
+        })
+        .unwrap();
+    wait_for("white", || sim.frame().iter().all(|b| *b == 255));
+    let set = |pattern: Option<Pattern>| {
+        engine
+            .shared
+            .execute(&Command::SetTest {
+                test: pattern.map(|pattern| Test {
+                    pattern,
+                    light: None,
+                    level: 1.0,
+                    others: false,
+                }),
+            })
+            .unwrap();
+    };
+    let run = |run: Option<Run>, connected: Option<bool>| {
+        engine
+            .shared
+            .execute(&Command::SetRun {
+                run,
+                output: None,
+                connected,
+            })
+            .unwrap();
+    };
+    let leds = |sim: &Sim| -> Vec<[u8; 3]> { sim.frame().chunks(3).map(|c| [c[0], c[1], c[2]]).collect() };
+
+    // Stopped, as darkRGB starts: the lights are dark, and a test pattern
+    // still shows. Blocks of two: red, green, blue, over again.
+    run(Some(Run::Stopped), None);
+    wait_for("black when stopped", || sim.frame().iter().all(|b| *b == 0));
+    set(Some(Pattern::Blocks {
+        every: 2,
+        colours: BlockColours::Rgb,
+    }));
+    let (r, g, b) = ([255, 0, 0], [0, 255, 0], [0, 0, 255]);
+    wait_for("blocks of colour", || leds(&sim) == [r, r, g, g, b, b, r, r, g, g]);
+    // One LED by its number (from 0 here; the interface shows it as 1).
+    set(Some(Pattern::One { at: 3 }));
+    wait_for("the fourth LED alone", || {
+        leds(&sim)
+            .iter()
+            .enumerate()
+            .all(|(i, px)| *px == if i == 3 { [255; 3] } else { [0; 3] })
+    });
+    assert!(
+        engine.shared.live.lock().unwrap().status().test.is_some(),
+        "clients are told"
+    );
+    // A light that is not in the show is refused.
+    let refused = engine.shared.execute(&Command::SetTest {
+        test: Some(Test {
+            pattern: Pattern::Ends,
+            light: Some(9999),
+            level: 1.0,
+            others: false,
+        }),
+    });
+    assert!(refused.is_err());
+    // Disconnected, not even a test pattern is sent.
+    run(None, Some(false));
+    std::thread::sleep(Duration::from_millis(150));
+    let before = sim.stats().frames;
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(sim.stats().frames, before, "nothing is sent while disconnected");
+    run(None, Some(true));
+    // Ended, the lights go back to what the transport says: stopped, dark.
+    set(None);
+    wait_for("black again", || sim.frame().iter().all(|b| *b == 0));
+    run(Some(Run::Playing), None);
+    wait_for("the show again", || sim.frame().iter().all(|b| *b == 255));
+}
+
+#[test]
 fn blackout_and_disabling_a_device_stop_the_light() {
     let sim = Sim::start(SimConfig {
         leds: 10,

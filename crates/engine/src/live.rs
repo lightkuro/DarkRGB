@@ -281,6 +281,8 @@ pub struct LiveStatus {
     pub output: bool,
     /// Nothing is sent to the lights at all, so they go back to their own.
     pub disconnected: bool,
+    /// The test pattern showing, if any.
+    pub test: Option<darkrgb_core::test_pattern::Test>,
     /// The music has stopped and the scene chosen for that is showing.
     pub idle: bool,
     /// The show's schedule has the lights off at this time of day.
@@ -417,6 +419,9 @@ pub struct Live {
     pub output_off: bool,
     /// Nothing is sent to the lights at all.
     pub disconnected: bool,
+    /// A test pattern shown in place of the show, for finding and wiring
+    /// lights.
+    pub test: Option<darkrgb_core::test_pattern::Test>,
     auto: Option<AutoMark>,
     /// Feeds the shuffle; changes each time it is used.
     shuffle: u32,
@@ -521,6 +526,7 @@ impl Live {
             run: self.run,
             output: !self.output_off,
             disconnected: self.disconnected,
+            test: self.test.clone(),
             idle: self.idle,
             asleep: self.asleep,
             timeline: TransportStatus {

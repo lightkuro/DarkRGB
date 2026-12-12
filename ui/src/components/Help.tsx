@@ -95,6 +95,27 @@ const TOPICS: Topic[] = [
     ],
   },
   {
+    id: "test-patterns",
+    title: "Test patterns: finding and wiring your LEDs",
+    blocks: [
+      "Test patterns, in the Lights panel under the list of lights, show the lights something plain in place of the show, to check how they are wired. Pick a light, or every light, and a pattern. It shows at once, even while darkRGB is stopped, until you choose End test (in the panel or on the stage). Nothing about it is saved.",
+      {
+        list: [
+          "One LED: lights one LED by its number, counted from 1 at the end the data wire goes in. − and + step it; Walk steps it along by itself. WLED counts from 0, and the panel says that number too.",
+          "Zebra: on and off in turn, one at a time or in runs, to count LEDs and see gaps.",
+          "Colour blocks: runs of red, green and blue (or red, yellow and blue), every 5 or any number. If the first block is not red, the light's colour order is set wrong.",
+          "Middle: the middle LED of a strip (the two middle ones when it has an even number); a cross through a matrix.",
+          "Quarters: red, green, blue and white quarters from the start; on a matrix, its four corners, to see which way up it is.",
+          "Ends: the first LED green and the last red, to see which way it runs.",
+          "Count marks: the first LED green, then every tenth white and every fiftieth yellow, numbered on the stage.",
+          "One colour: every LED red, green, blue or white, for the colour order and the power supply at full.",
+          "Chase: one LED running from the first to the last.",
+        ],
+      },
+      "The stage shows the pattern too, with the numbers of the LEDs it marks. It has a brightness of its own, so a dimmed show does not hide it. On one light, the others are dark unless \"The show plays on the other lights\" is on. Disconnected, nothing is sent at all.",
+    ],
+  },
+  {
     id: "scenes",
     title: "Scenes",
     blocks: [

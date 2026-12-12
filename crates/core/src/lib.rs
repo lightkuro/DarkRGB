@@ -22,6 +22,7 @@ pub mod safety;
 pub mod screen;
 pub mod show;
 mod stage_effects;
+pub mod test_pattern;
 pub mod timeline;
 
 pub use audio::{AudioFeatures, BANDS, Band};

@@ -540,39 +540,51 @@ impl Fixture {
                     place(cell(i, count, self.width), 0.0)
                 })
                 .collect(),
-            Shape::Matrix { cols, rows, serpentine } => {
-                let mut out = Vec::with_capacity((cols * rows) as usize);
-                // The LEDs run in lines: rows, or columns when wired up
-                // and down. A snaked matrix turns back on every other line.
-                let Wiring {
-                    start,
-                    vertical,
-                    by_device,
-                } = self.wiring;
-                let (start, vertical, serpentine) = if by_device {
-                    (Corner::TopLeft, false, false)
+            Shape::Matrix { cols, rows, .. } => self
+                .cells()
+                .into_iter()
+                .map(|(col, row)| place(cell(col, cols, self.width), cell(row, rows, self.height)))
+                .collect(),
+        }
+    }
+
+    /// For a matrix: the column and row of every LED, in wiring order,
+    /// counted from the top left with the matrix the right way up. Empty
+    /// for a strip.
+    pub fn cells(&self) -> Vec<(u32, u32)> {
+        let Shape::Matrix { cols, rows, serpentine } = self.shape else {
+            return Vec::new();
+        };
+        let mut out = Vec::with_capacity((cols * rows) as usize);
+        // The LEDs run in lines: rows, or columns when wired up and down.
+        // A snaked matrix turns back on every other line.
+        let Wiring {
+            start,
+            vertical,
+            by_device,
+        } = self.wiring;
+        let (start, vertical, serpentine) = if by_device {
+            (Corner::TopLeft, false, false)
+        } else {
+            (start, vertical, serpentine)
+        };
+        let (lines, per_line) = if vertical { (cols, rows) } else { (rows, cols) };
+        let from_right = matches!(start, Corner::TopRight | Corner::BottomRight);
+        let from_bottom = matches!(start, Corner::BottomLeft | Corner::BottomRight);
+        for line in 0..lines {
+            for step in 0..per_line {
+                let step = if serpentine && line % 2 == 1 {
+                    per_line - 1 - step
                 } else {
-                    (start, vertical, serpentine)
+                    step
                 };
-                let (lines, per_line) = if vertical { (cols, rows) } else { (rows, cols) };
-                let from_right = matches!(start, Corner::TopRight | Corner::BottomRight);
-                let from_bottom = matches!(start, Corner::BottomLeft | Corner::BottomRight);
-                for line in 0..lines {
-                    for step in 0..per_line {
-                        let step = if serpentine && line % 2 == 1 {
-                            per_line - 1 - step
-                        } else {
-                            step
-                        };
-                        let (col, row) = if vertical { (line, step) } else { (step, line) };
-                        let col = if from_right { cols - 1 - col } else { col };
-                        let row = if from_bottom { rows - 1 - row } else { row };
-                        out.push(place(cell(col, cols, self.width), cell(row, rows, self.height)));
-                    }
-                }
-                out
+                let (col, row) = if vertical { (line, step) } else { (step, line) };
+                let col = if from_right { cols - 1 - col } else { col };
+                let row = if from_bottom { rows - 1 - row } else { row };
+                out.push((col, row));
             }
         }
+        out
     }
 }
 
