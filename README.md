@@ -23,13 +23,13 @@ Starting a show asks what you are lighting, and sets the show up to suit:
   red and green), long and slow to change, gentle on people passing by. It can keep hours: on at dusk, off
   at bedtime.
 - **A live show**, for a party, a dance floor or a stage. Pads to play the lights by hand: white flash,
-  strobe, colour pulse, lightning, blackout, tap tempo. Scene changes land on the beat.
+  strobe, colour pulse, lightning, stop, tap tempo. Scene changes land on the beat.
 
 Or start blank. The kind of show only decides what it begins with; everything can be changed afterwards.
 
 ## Status
 
-Version 0.15.0. Audio-reactive mode and live control are both complete enough to run a show with:
+Version 0.16.0. Audio-reactive mode and live control are both complete enough to run a show with:
 forty-nine ready-made scenes and four sets of six for kinds of music, sixty-four effects (twenty-three of
 them LedFx's own), pads, keys and MIDI controllers, autopilot, any slider tied to the music, and undo. The
 timeline plays, records and edits, and has not yet been used for a whole show by anyone.
@@ -88,14 +88,17 @@ What works today:
 - A scene manager: forty-nine ready-made scenes, sets of six for kinds of music (house and techno, rock,
   hip-hop and R&B, chill and lounge), sets of scenes for different occasions, and changing a scene out of
   sight while the lights play another.
-- Scenes, master brightness and blackout. Autopilot changes scene every few bars and when the song changes,
+- Play, Pause, Stop and Output. darkRGB starts stopped: Stop darkens the lights and keeps a dimmed still of
+  the show in the preview, Pause holds the picture, and Output sends the lights black while the preview plays
+  on. Disconnect, in the Lights panel, stops sending anything, so the lights show their own.
+- Scenes and master brightness. Autopilot changes scene every few bars and when the song changes,
   choosing calm scenes for quiet parts and big ones for drops. When the music stops, the lights can wait in a
   scene of your choosing.
 - Next and Previous, going to the next scene in the list, the next of the same kind (quiet, in between,
   big, or kinds you name yourself), or one that suits the part of the song playing now. Seven ways for one scene to give way to the
   next: fade, brighten, through black or white, wipe, iris, dissolve.
-- Pads and keys for scenes, effects, folders, groups, blackout, tap tempo, a hand-fired beat, next and previous
-  scene, and freeze. A press can switch its thing, act only while held, or fire the effect's reaction.
+- Pads and keys for scenes, effects, folders, groups, stop, pause, output, tap tempo, a hand-fired beat, next
+  and previous scene. A press can switch its thing, act only while held, or fire the effect's reaction.
 - A Live view made of panels you can move, hide and add, with all the pads, set up in place and usable by
   touch, and faders for speed, sensitivity and anything you link to them. Pads go in named groups and over
   four pages; colour pads recolour everything that is playing; an XY pad bends two settings with one finger.
@@ -110,7 +113,10 @@ What works today:
 - An update button that installs a newer published version and starts darkRGB again.
 - MIDI controllers: any pad can learn a note, and knobs and faders can drive brightness, speed, sensitivity
   and the four faders.
-- A phone or tablet on the same network as a remote, after giving a six-digit code shown on the computer.
+- Another computer, a phone or a tablet on the same network can open it, once switched on in Settings and
+  after giving a six-digit code (or scanning a QR code) shown on the computer. Devices are remembered until
+  forgotten. On a phone it has a layout of its own: tabs, a bar with the scene, the brightness and Next, and
+  menus that open from the bottom.
 - Undo and redo for every change to a show.
 - Hours for a show to keep: lit from one time of day to another, dark in between.
 - Care for the hardware: a power limit in amps for each device, a delay to line devices up, the colour order
@@ -233,7 +239,7 @@ Windows (part of Windows 11, and installed with Edge on Windows 10) and WebKitGT
 
 ```
 darkrgb-cli                start the engine and open the UI in a browser
-darkrgb-cli --lan          also let phones on your network open it, once they give the code it prints
+darkrgb-cli --lan          also let other devices on your network open it, once they give the code it prints
 darkrgb-cli audio-test     check that system audio is captured with no setup
 darkrgb-cli ddp-test IP    stream a test pattern to one WLED device and report how steady it was
 darkrgb-cli discover       list WLED devices found on the network

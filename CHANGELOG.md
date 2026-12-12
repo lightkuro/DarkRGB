@@ -1,5 +1,31 @@
 # What's new
 
+## 0.16.0
+
+darkRGB can now be opened from another computer, a phone or a tablet on the same network, it has Play,
+Pause, Stop and Output in place of Blackout, and a layout made for phones.
+
+- **Other devices.** Settings, General, "Other devices": one switch, off until you switch it on. It
+  starts and stops at once, with no restart. The address to open, a six-digit code and a QR code are shown
+  there; scanning the QR code with a phone opens darkRGB and enters the code by itself. A device that has
+  given the code is remembered, also after a restart, and listed with when it was last seen; Forget (or
+  Forget all) disconnects it at once. "On the network" shows in the top bar while it is on.
+- **Play, Pause, Stop and Output.** darkRGB now starts stopped, so nothing lights up until Play. Stop darkens
+  the lights and keeps a dimmed still of the show in the preview, to work on it in peace. Pause holds the
+  picture. Output (the power button) sends the lights black while the preview plays on. Each has a pad and
+  a key; Blackout and Freeze pads in older shows become Stop and Pause.
+- **Disconnect.** A switch at the top of the Lights panel stops darkRGB sending anything at all, so the
+  lights go back to whatever they show by themselves until you connect again.
+- **On a phone.** A layout of its own: the show and Play, Pause, Stop and Output at the top; the scene
+  playing, the brightness and Next always at the bottom; tabs for Live, Scene, Lights and Music (and
+  Timeline in the full layout). Menus slide up from the bottom, and holding a finger on something opens
+  its menu, on iPhones too. The stage there is a picture that scrolls with the page, and moves lights only
+  after Arrange. Buttons are finger-sized and fields no longer make the page zoom.
+- **Fixes.** Reopening darkRGB on the Timeline view no longer leaves a black screen. The scene playing is
+  highlighted in the scenes bar again. A narrow window or a tablet no longer scrolls sideways or hides the
+  scenes. On Windows, a Bluetooth speaker or headphones that will not open as "the default" are opened by
+  name instead.
+
 ## 0.15.0
 
 A song's tempo, when it is known, now settles the tempo darkRGB reads it at. Beat finders most often go

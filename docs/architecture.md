@@ -146,8 +146,8 @@ lights alike.
 ### Live: pads, keys, tempo
 
 A **binding** is a pad: an action, what a press does, and optionally a key. Actions: switch to a scene,
-switch an effect, a folder or a group of lights, blackout, tap the tempo, fire a beat, next scene, previous
-scene, freeze. A press can **switch** its target, act only **while held**, or **fire** an effect or folder
+switch an effect, a folder or a group of lights, stop, pause, the lights' output, tap the tempo, fire a beat,
+next scene, previous scene. A press can **switch** its target, act only **while held**, or **fire** an effect or folder
 (`KeyMode`; `Action::allowed` says which actions take which). Keys are stored by position (`KeyA`), with the
 printed label kept for display, so a show works on any keyboard layout. A key has one action and an action
 one pad. The order of the list is the order of the pads.
@@ -165,8 +165,12 @@ What is live and not saved lives in `crates/engine/src/live.rs`, as pure logic w
 - **Fired effects.** Firing raises the beat and hit signals for one layer only, for a moment (`Cues`, passed
   to `Renderer::render_with`), so that effect goes off and the others do not. A layer set to react **only
   when fired** hears silence otherwise (`Sound.manual`).
-- **Freeze.** The show clock stops and the sound is held as it was, so every effect keeps drawing the same
-  picture. Brightness and blackout still work.
+- **Play, Pause, Stop, Output, Disconnect** (`Live::run`, `output_off`, `disconnected`; not saved). The
+  engine starts **stopped**: the lights are sent black and the preview shows one still frame of the show,
+  drawn as if to quiet music, dimmed. **Pause** stops the show clock and holds the sound as it was, so every
+  effect keeps drawing the same picture. **Output** off sends the lights black while the preview plays on.
+  **Disconnect** sends nothing at all, so each light shows whatever it shows by itself. Older shows'
+  Blackout and Freeze pads open as Stop and Pause (serde aliases).
 - **Speed.** The show clock runs at 0.25 to 4 times real time.
 - **The beat clock.** The analysis keeps the beat going from memory when the music stops giving one (a
   flywheel: up to 32 seconds without drum hits, 4 of silence), and says so (`coasting`). On top of what it
@@ -226,7 +230,7 @@ belongs to one of four pages or to all of them, and a key or note is unique only
 page.
 
 A show's **hours** (`Schedule`) are minutes after midnight. The frame loop checks the computer's clock about
-once a second; outside the hours it blacks out the rendered copy, so the show's own blackout is untouched.
+once a second; outside the hours it blacks out the rendered copy, so the show's own brightness is untouched.
 
 Sound can be **delayed** for speakers that play late: the frame loop keeps a short history of audio features
 and reads from the past. The tapped tempo is not delayed, since it is tapped to what the user hears.
@@ -701,19 +705,28 @@ back.
 
 ### Who may connect
 
-- The server listens on this computer only (127.0.0.1) unless started with `--lan`.
+- The server always listens on this computer (127.0.0.1). With other devices switched on, `lan.rs` adds one
+  listener per local-network address of this computer (`scan::local_addresses`: private and link-local
+  IPv4) on the same port, and checks every few seconds for addresses that come or go. Binding each address
+  is what lets it sit beside 127.0.0.1 on one port on every system; 0.0.0.0 could not. Switching off stops
+  those listeners and closes every non-local WebSocket (each watches a `watch` channel). The 127.0.0.1
+  listener is never touched.
 - Any web page can try to open a WebSocket to localhost, so the server checks two headers. `Host` must name
   this machine, which defeats DNS rebinding. `Origin` must be the page the server itself served.
-- With phone access on (`--lan`, or the switch in Settings, which takes effect at the next start) the server
-  listens on the network and the `Host` check is off. Another device must then be **paired** (`pairing.rs`):
-  it posts a six-digit code, made afresh at each start and shown only to this computer, and is handed a
-  long random token in a cookie that scripts cannot read. Without the cookie it gets the page and nothing
-  else: no WebSocket, no import. Wrong codes are counted per address (five, then a minute's wait) and
-  overall (thirty, then a wait for everyone).
+- With other devices on (`--lan`, or the switch in Settings, which applies at once) the `Host` check is off.
+  Another device must then be **paired** (`pairing.rs`): it posts a six-digit code, made afresh at each
+  start and shown only to this computer, and is handed a random token of its own in a cookie that scripts
+  cannot read. Only the token's SHA-256 is kept, in `devices.json` beside the shows, compared in constant
+  time; a device stays paired across restarts until it is forgotten, which closes its WebSocket at once.
+  Without the cookie a device gets the page and nothing else: no WebSocket, no import. Wrong codes are
+  counted per address (five, then a minute's wait) and overall (thirty, then a wait for everyone).
+- `/api/remote-qr.svg` (this computer only) draws a QR code of `http://<address>:<port>/#pair=<code>`. The
+  part after `#` never reaches the network; the page reads it, sends it as a typed code would be, and takes
+  it out of the address bar.
 - "This computer" means a connection from a loopback address **and** under a loopback name. The second half
   matters: a hostile page can point its own name at 127.0.0.1, and that connection arrives from this
   computer's own browser. It is asked for the code like any other device.
-- A paired device is not told the code and cannot switch phone access on or off.
+- A paired device is not told the code, and cannot switch other devices on or off or forget devices.
 - A request's number travels as `req` and is repeated in its `result`. Commands carry an `id` of their own
   (the device or effect they are about), and the two once shared that field.
 
