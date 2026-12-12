@@ -276,11 +276,19 @@ pub enum Command {
     ScanNetwork {
         prefix: String,
     },
-    /// Lets other devices on the network connect, from the next start.
-    /// Handled by the app, and only when asked from this computer.
+    /// Lets other devices on the network open darkRGB, or shuts them out,
+    /// at once. Handled by the app, and only when asked from this computer.
     SetRemote {
         enabled: bool,
     },
+    /// Forgets a paired device: it has to give the code again, and is
+    /// disconnected now. Handled by the app, only from this computer.
+    ForgetDevice {
+        id: u32,
+    },
+    /// Forgets every paired device. Handled by the app, only from this
+    /// computer.
+    ForgetAllDevices,
     /// Starts the timeline, from `from` seconds or from where it stands.
     /// Handled by the app, like the other four that drive its clock.
     TimelinePlay {
@@ -948,8 +956,19 @@ pub enum Command {
     },
     SetMaster {
         brightness: Option<f32>,
-        blackout: Option<bool>,
         limit: Option<f32>,
+    },
+    /// The transport: plays, pauses or stops the show; switches the lights'
+    /// output (off sends black); connects or disconnects every light (off
+    /// sends nothing at all, so devices go back to their own). Belongs to
+    /// this computer, not the show; handled by the app.
+    SetRun {
+        #[serde(default)]
+        run: Option<crate::live::Run>,
+        #[serde(default)]
+        output: Option<bool>,
+        #[serde(default)]
+        connected: Option<bool>,
     },
     SetAudio {
         source: Option<String>,
@@ -1242,11 +1261,11 @@ fn add_quick_pad(show: &mut Show, kind: QuickPad) -> Result<(), String> {
 
 /// Keys the built-in pads of a club show get, when they are free.
 const CLUB_KEYS: [(Action, &str, &str); 5] = [
-    (Action::Blackout, "KeyB", "b"),
+    (Action::Stop, "KeyB", "b"),
     (Action::TapTempo, "KeyT", "t"),
     (Action::Hit, "Space", ""),
     (Action::NextScene, "KeyX", "x"),
-    (Action::Freeze, "KeyZ", "z"),
+    (Action::Pause, "KeyZ", "z"),
 ];
 
 /// Whether a command is something to take back with undo. Playing the
@@ -1491,7 +1510,10 @@ fn change(show: &mut Show, command: &Command) -> Result<(), String> {
         }
         | Command::AddDevice { .. }
         | Command::ScanNetwork { .. }
-        | Command::SetRemote { .. } => Err("that command needs the network".into()),
+        | Command::SetRemote { .. }
+        | Command::ForgetDevice { .. }
+        | Command::ForgetAllDevices => Err("that command needs the network".into()),
+        Command::SetRun { .. } => Err("playing and stopping belong to the engine, not the show".into()),
         Command::TimelinePlay { .. }
         | Command::TimelineStop
         | Command::TimelineSeek { .. }
@@ -2406,13 +2428,14 @@ fn change(show: &mut Show, command: &Command) -> Result<(), String> {
                 Action::LightGroup { id } => show.light_groups.iter().any(|g| g.id == id),
                 Action::NextOfKind { id } => show.scene_kinds.iter().any(|k| k.id == id),
                 Action::Colours { id } => show.live.swatches.iter().any(|s| s.id == id),
-                Action::Blackout
+                Action::Stop
+                | Action::Output
                 | Action::TapTempo
                 | Action::Hit
                 | Action::NextScene
                 | Action::PrevScene
                 | Action::NextOf { .. }
-                | Action::Freeze
+                | Action::Pause
                 | Action::Downbeat => true,
             };
             if !exists {
@@ -2843,18 +2866,11 @@ fn change(show: &mut Show, command: &Command) -> Result<(), String> {
             Ok(())
         }
 
-        Command::SetMaster {
-            brightness,
-            blackout,
-            limit,
-        } => {
+        Command::SetMaster { brightness, limit } => {
             let brightness = brightness.map(|b| finite(b, "Brightness")).transpose()?;
             let limit = limit.map(|l| finite(l, "The brightness limit")).transpose()?;
             if let Some(b) = brightness {
                 show.master.brightness = b.clamp(0.0, 1.0);
-            }
-            if let Some(b) = blackout {
-                show.master.blackout = *b;
             }
             if let Some(l) = limit {
                 // Never zero, or the lights could not be turned back up.
@@ -3246,7 +3262,7 @@ mod tests {
         show.save_scene("Verse");
         show.save_scene("Chorus");
         let (verse, chorus) = (show.scenes[0].id, show.scenes[1].id);
-        let flash = show.bind("KeyF", "", Action::Blackout, KeyMode::Hold);
+        let flash = show.bind("KeyF", "", Action::Stop, KeyMode::Hold);
         let tap = show.bind("KeyT", "", Action::TapTempo, KeyMode::Toggle);
         let add = |start: f32, length: f32, what: ClipKind| Command::AddClip { start, length, what };
 
@@ -4089,12 +4105,12 @@ mod tests {
                 value: ParamValue::Text("#ff0000".into())
             }
         );
-        // Extra fields such as a request id are ignored.
+        // Extra fields such as a request id are ignored, and so is the
+        // blackout switch older windows send.
         assert_eq!(
-            parse(r#"{"id":7,"type":"set_master","blackout":true}"#),
+            parse(r#"{"id":7,"type":"set_master","brightness":0.5,"blackout":true}"#),
             Command::SetMaster {
-                brightness: None,
-                blackout: Some(true),
+                brightness: Some(0.5),
                 limit: None
             }
         );
@@ -4696,7 +4712,7 @@ mod tests {
                 },
             )
         };
-        assert!(bind(&mut show, "Escape", Action::Blackout, KeyMode::Toggle).is_err());
+        assert!(bind(&mut show, "Escape", Action::Stop, KeyMode::Toggle).is_err());
         assert!(bind(&mut show, "KeyQ", Action::Layer { id: 9999 }, KeyMode::Toggle).is_err());
         assert!(bind(&mut show, "KeyQ", Action::Scene { id: layer }, KeyMode::Toggle).is_err());
         bind(&mut show, "KeyQ", Action::Layer { id: layer }, KeyMode::Hold).unwrap();
@@ -4843,7 +4859,6 @@ mod tests {
             &mut show,
             &Command::SetMaster {
                 brightness: None,
-                blackout: None,
                 limit: Some(0.0),
             },
         )
@@ -5228,11 +5243,11 @@ mod tests {
                         1 => Action::Layer { id: layer },
                         2 => Action::LayerGroup { id: folder },
                         3 => Action::LightGroup { id: group },
-                        4 => Action::Blackout,
+                        4 => Action::Stop,
                         5 => Action::TapTempo,
                         6 => Action::NextScene,
                         7 => Action::PrevScene,
-                        8 => Action::Freeze,
+                        8 => Action::Pause,
                         _ => Action::Hit,
                     },
                     mode: modes[r.next() as usize % 3],
@@ -5525,7 +5540,6 @@ mod tests {
                 8 => Command::ResetParams { layer },
                 9 => Command::SetMaster {
                     brightness: r.maybe(Awkward::number),
-                    blackout: r.maybe(Awkward::flag),
                     limit: r.maybe(Awkward::number),
                 },
                 10 => Command::SetAudio {
@@ -5985,7 +5999,7 @@ mod tests {
             &Command::Bind {
                 key: None,
                 label: String::new(),
-                action: Action::Blackout,
+                action: Action::Stop,
                 mode: KeyMode::Toggle,
             },
         )
@@ -6285,11 +6299,11 @@ mod tests {
             .collect();
         assert_eq!(live, ["White flash", "Strobe", "Pulse", "Lightning"]);
         for action in [
-            Action::Blackout,
+            Action::Stop,
             Action::TapTempo,
             Action::Hit,
             Action::NextScene,
-            Action::Freeze,
+            Action::Pause,
         ] {
             assert!(show.binding_for(action).is_some_and(|b| b.key.is_some()), "{action:?}");
         }

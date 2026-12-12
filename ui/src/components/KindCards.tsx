@@ -20,7 +20,7 @@ export function kindNote(kind: Kind, looks: number): string {
     case "display":
       return `Starts with ${looks} festive scenes, long and slow to change. The flash limit starts on, and you are asked about it the first time something flashes fast.`;
     case "club":
-      return `Starts with ${looks} scenes, pads for a white flash, a strobe, a colour pulse and lightning, and keys for blackout and tempo. The flash limit starts off: strobes run at full speed, which can trigger seizures in people with photosensitive epilepsy.`;
+      return `Starts with ${looks} scenes, pads for a white flash, a strobe, a colour pulse and lightning, and keys to stop and for the tempo. The flash limit starts off: strobes run at full speed, which can trigger seizures in people with photosensitive epilepsy.`;
     default:
       return "Starts with one effect and nothing else. Starter scenes can be added later.";
   }

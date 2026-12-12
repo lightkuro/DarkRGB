@@ -10,6 +10,7 @@ use darkrgb_core::{AudioFeatures, Renderer, Show};
 use darkrgb_output::Outputs;
 
 use crate::app::Shared;
+use crate::live::Run;
 
 /// The preview is sent about this many times a second, whatever the
 /// frame rate.
@@ -141,6 +142,12 @@ fn frames(shared: &Arc<Shared>, stop: &AtomicBool) {
     // thing and the preview shows another: what is being changed, drawn
     // by a renderer of its own.
     let mut blind: Option<Renderer> = on_air.then(Renderer::new);
+    // Holds black for every light: what they are sent while the show is
+    // stopped or the output is off.
+    let mut dark = Renderer::new();
+    // While stopped, the still picture the preview shows needs drawing
+    // again only when the show changes.
+    let mut still_drawn = false;
     let mut fade: Option<Fade> = None;
     let mut delay = Delay::default();
     let mut guard = FlashGuard::default();
@@ -215,10 +222,12 @@ fn frames(shared: &Arc<Shared>, stop: &AtomicBool) {
             }
             period = period_of(&show);
             needs_sync = true;
+            still_drawn = false;
         }
         if needs_sync {
             needs_sync = false;
             renderer.sync(&show);
+            dark.sync(&show);
             if let Some(blind) = &mut blind {
                 blind.sync(&base);
             }
@@ -239,7 +248,7 @@ fn frames(shared: &Arc<Shared>, stop: &AtomicBool) {
         last_frame = frame_start;
         let now = shared.now();
         let heard = delay.step(now, shared.heard(), show.audio.delay_ms);
-        let (audio, launch, cues, frozen, idle_changed, timeline) = {
+        let (audio, launch, cues, run, output, connected, idle_changed, timeline) = {
             let mut live = shared.live.lock().unwrap();
             // Two things about the beat that the show decides.
             live.lead_ms = base.audio.lead_ms;
@@ -263,19 +272,23 @@ fn frames(shared: &Arc<Shared>, stop: &AtomicBool) {
                 .should_launch(now, last_now, show.live.launch, &clocked, beat)
                 .then(|| live.pending.map(|p| p.scene))
                 .flatten();
+            let run = live.run_now(&base);
             let launch = match (asked, live.pending) {
                 (Some(scene), _) => Some(scene),
                 (None, Some(_)) => None,
                 // Nothing changes by itself while waiting for the music,
-                // or while a timeline is saying which scene to show.
-                (None, None) if live.idle || live.timeline_has_the_scene() => None,
+                // while a timeline is saying which scene to show, or while
+                // the show is paused or stopped.
+                (None, None) if live.idle || live.timeline_has_the_scene() || run != Run::Playing => None,
                 (None, None) => live.autopilot(now, &base, &clocked, beat),
             };
             (
                 live.with_hits(now, clocked),
                 launch,
                 live.cues(now),
-                live.is_frozen(&base),
+                run,
+                live.output_now(&base),
+                !live.disconnected,
                 idle_changed,
                 timeline,
             )
@@ -297,33 +310,57 @@ fn frames(shared: &Arc<Shared>, stop: &AtomicBool) {
             shared.launch_scene(scene);
         }
 
-        // Frozen: time stands still and the sound is what it was, so the
-        // effects draw the same picture. Brightness and blackout still work.
-        let (audio, dt) = if frozen {
-            (*frozen_audio.get_or_insert(audio), 0.0)
-        } else {
-            frozen_audio = None;
-            (audio, dt * show.live.speed.clamp(0.1, 8.0))
-        };
-        show_time += dt as f64;
-        let time = show_time;
-
-        renderer.render_with(&show, time, dt, &audio, &cues);
-        if let Some(blind) = &mut blind {
-            blind.render_with(&base, time, dt, &audio, &cues);
-        }
-        if let Some(leaving) = &mut fade {
-            let t = frame_start.duration_since(leaving.started).as_secs_f32() / leaving.seconds;
-            if t >= 1.0 {
-                fade = None;
-            } else {
-                leaving.from.render_with(&leaving.show, time, dt, &audio, &cues);
-                renderer.change_from(leaving.from.frame(), t, show.live.transition);
+        if run == Run::Stopped {
+            // Stopped: the effects do not move and the lights are sent
+            // black. The preview shows a still of the show as it looks on
+            // a beat of made-up music (in silence, effects that follow the
+            // sound would draw nothing), drawn again only when something
+            // about the show changes.
+            fade = None;
+            if !still_drawn {
+                still_drawn = true;
+                let sound = darkrgb_core::preview::music(0.06);
+                let none = darkrgb_core::render::Cues::default();
+                renderer.render_with(&show, show_time, 0.0, &sound, &none);
+                if let Some(blind) = &mut blind {
+                    blind.render_with(&base, show_time, 0.0, &sound, &none);
+                }
             }
+        } else {
+            still_drawn = false;
+            // Paused: time stands still and the sound is what it was, so
+            // the effects draw the same picture. Brightness still works.
+            let (audio, dt) = if run == Run::Paused {
+                (*frozen_audio.get_or_insert(audio), 0.0)
+            } else {
+                frozen_audio = None;
+                (audio, dt * show.live.speed.clamp(0.1, 8.0))
+            };
+            show_time += dt as f64;
+            let time = show_time;
+
+            renderer.render_with(&show, time, dt, &audio, &cues);
+            if let Some(blind) = &mut blind {
+                blind.render_with(&base, time, dt, &audio, &cues);
+            }
+            if let Some(leaving) = &mut fade {
+                let t = frame_start.duration_since(leaving.started).as_secs_f32() / leaving.seconds;
+                if t >= 1.0 {
+                    fade = None;
+                } else {
+                    leaving.from.render_with(&leaving.show, time, dt, &audio, &cues);
+                    renderer.change_from(leaving.from.frame(), t, show.live.transition);
+                }
+            }
+            // Last of all, so nothing can get around it: the flash limit.
+            window_limited |= guard.apply(renderer.frame_mut(), now, show.flash.limit, show.flash.share());
         }
-        // Last of all, so nothing can get around it: the flash limit.
-        window_limited |= guard.apply(renderer.frame_mut(), now, show.flash.limit, show.flash.share());
-        outputs.send(&show, &renderer);
+        // Disconnected, nothing at all is sent, so the lights go back to
+        // their own. Stopped or with the output off, they are sent black.
+        if connected {
+            let lights_dark = run == Run::Stopped || !output;
+            outputs.send(&show, if lights_dark { &dark } else { &renderer });
+        }
 
         let preview_every = (show.output.frame_rate / PREVIEW_RATE).max(1) as u64;
         if frame_index.is_multiple_of(preview_every) && shared.preview.receiver_count() > 0 {

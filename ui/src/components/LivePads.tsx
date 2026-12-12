@@ -17,10 +17,11 @@ import {
   Palette,
   Pencil,
   Plus,
+  Pause,
   Power,
+  Square,
   SkipBack,
   SkipForward,
-  Snowflake,
   Sparkles,
   Trash2,
   Zap,
@@ -44,6 +45,7 @@ import {
   type Action,
   type Hello,
   type Layer,
+  type Live,
   type Show,
   inUse as sceneInUse,
   MOOD_NAMES,
@@ -141,8 +143,10 @@ export function describe(action: Action, show: Show, hello: Hello): { name: stri
     }
     case "light_group":
       return { name: show.light_groups.find((g) => g.id === action.id)?.name ?? "?", icon: <Lightbulb size={15} /> };
-    case "blackout":
-      return { name: show.master.blackout ? "Lights off" : "Blackout", icon: <Power size={15} /> };
+    case "stop":
+      return { name: "Stop", icon: <Square size={14} /> };
+    case "output":
+      return { name: "Output", icon: <Power size={15} /> };
     case "tap_tempo":
       return { name: "Tap the tempo", icon: <Activity size={15} /> };
     case "hit":
@@ -155,8 +159,8 @@ export function describe(action: Action, show: Show, hello: Hello): { name: stri
       return { name: `Next for ${MOOD_NAMES[action.mood].toLowerCase()}`, icon: <SkipForward size={15} /> };
     case "next_of_kind":
       return { name: `Next ${show.scene_kinds?.find((k) => k.id === action.id)?.name ?? "?"}`, icon: <SkipForward size={15} /> };
-    case "freeze":
-      return { name: "Freeze", icon: <Snowflake size={15} /> };
+    case "pause":
+      return { name: "Pause", icon: <Pause size={15} /> };
     case "downbeat":
       return { name: "Beat one", icon: <Activity size={15} /> };
     case "colours": {
@@ -176,7 +180,7 @@ export function describe(action: Action, show: Show, hello: Hello): { name: stri
  * Whether the thing an action switches is on, counting a key held right
  * now. Undefined when the thing is not part of what is playing.
  */
-function isOn(action: Action, show: Show, frozen: boolean): boolean | undefined {
+function isOn(action: Action, show: Show, live: Live): boolean | undefined {
   switch (action.type) {
     case "layer": {
       const layer = show.layers.find((l) => l.id === action.id);
@@ -189,10 +193,12 @@ function isOn(action: Action, show: Show, frozen: boolean): boolean | undefined 
       return show.light_groups.find((g) => g.id === action.id)?.enabled;
     case "colours":
       return show.live.swatches?.some((s) => s.id === action.id) ? show.live.colours === action.id : undefined;
-    case "blackout":
-      return show.master.blackout;
-    case "freeze":
-      return frozen;
+    case "stop":
+      return live.run === "stopped";
+    case "pause":
+      return live.run === "paused";
+    case "output":
+      return !live.output;
     default:
       return false;
   }
@@ -227,7 +233,7 @@ function Pad({ action, show, hello, note, lit, waiting, tone, editing, selected,
   const binding = show.bindings.find((b) => sameAction(b.action, action));
   const held = binding ? live.held.includes(binding.id) : false;
   const { name, icon, colour } = describe(action, show, hello);
-  const stored = isOn(action, show, live.frozen);
+  const stored = isOn(action, show, live);
   // An effect that only works flashing fast does nothing while the show's
   // flash limit is on. The pad says so, and where to change it.
   const blocked =
@@ -549,10 +555,11 @@ function AddPad({ show, hello, onAdded }: { show: Show; hello: Hello; onAdded: (
 }
 
 const BUILT_IN: Action[] = [
-  { type: "blackout" },
+  { type: "stop" },
+  { type: "pause" },
+  { type: "output" },
   { type: "tap_tempo" },
   { type: "hit" },
-  { type: "freeze" },
   { type: "downbeat" },
 ];
 
@@ -572,7 +579,7 @@ const PANELS: { id: string; name: string; about: string }[] = [
   { id: "scenes", name: "Scenes", about: "A pad for each scene" },
   { id: "next", name: "Next scene", about: "Step through the scenes: in order, or to the next one for a quiet, in-between or big part" },
   { id: "pads", name: "Effects and lights", about: "Pads for effects, folders, groups of lights and colours, in groups of your own" },
-  { id: "show", name: "Show", about: "Blackout, tap the tempo, fire a beat, freeze" },
+  { id: "show", name: "Show", about: "Stop, pause, the lights' output, tap the tempo, fire a beat" },
   { id: "song", name: "The song right now", about: "What is heard: the tempo, how big this part of the song is, and the note" },
 ];
 const USUAL_PANELS = ["faders", "music", "scenes", "next", "pads", "show"];
@@ -899,7 +906,7 @@ export function LivePads() {
         switch (panel) {
           case "faders":
             return (
-      <div className="pad-group wide" key="faders">
+      <div className="pad-group wide" key="faders" data-panel="faders">
         {head("faders")}
         <div className="live-faders">
           {xy && <XYPad x={show.live.faders[0] ?? 0} y={show.live.faders[1] ?? 0} />}
@@ -962,7 +969,7 @@ export function LivePads() {
             );
           case "scenes":
             return (
-      <div className="pad-group" key="scenes">
+      <div className="pad-group" key="scenes" data-panel="scenes">
         {head("scenes")}
         {show.scenes.length === 0 ? (
           <p className="hint">
@@ -992,7 +999,7 @@ export function LivePads() {
             );
           case "next":
             return (
-      <div className="pad-group" key="next">
+      <div className="pad-group" key="next" data-panel="next">
         {head("next")}
         {show.scenes.length < 2 ? (
           <p className="hint">With two or more scenes, these step from one to the next.</p>
@@ -1030,7 +1037,7 @@ export function LivePads() {
           case "pads":
             return (
       <Fragment key="pads">
-        <div className="pad-group">
+        <div className="pad-group" data-panel="pads">
           {head("pads")}
           <div className="pad-grid" {...groupDrop("")}>
             {loose.map((binding) => (
@@ -1046,7 +1053,7 @@ export function LivePads() {
           )}
         </div>
         {sections.map((section) => (
-          <div className="pad-group" key={section}>
+          <div className="pad-group" key={section} data-panel="pads">
             <h2>{section}</h2>
             <div className="pad-grid" {...groupDrop(section)}>
               {pads
@@ -1061,7 +1068,7 @@ export function LivePads() {
             );
           case "show":
             return (
-      <div className="pad-group" key="show">
+      <div className="pad-group" key="show" data-panel="show">
         {head(
           "show",
           <button type="button" className="text-button" onClick={() => settingsPage.set("live")}>
@@ -1075,7 +1082,7 @@ export function LivePads() {
               action={action}
               show={show}
               hello={hello}
-              tone={action.type === "blackout" ? "danger" : undefined}
+              tone={action.type === "stop" ? "danger" : undefined}
               note={
                 action.type === "tap_tempo"
                   ? live.tapped_bpm > 0
@@ -1092,14 +1099,14 @@ export function LivePads() {
             );
           case "music":
             return (
-      <div className="pad-group music-group" key="music">
+      <div className="pad-group music-group" key="music" data-panel="music">
         {head("music")}
         <PlayerBody inLive />
       </div>
             );
           case "song":
             return (
-      <div className="pad-group" key="song">
+      <div className="pad-group" key="song" data-panel="song">
         {head("song")}
         <SongNow />
       </div>

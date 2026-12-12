@@ -17,7 +17,7 @@ import {
 } from "../engine";
 import { EffectPicker } from "./EffectTiles";
 import { swatch } from "./LayerPanel";
-import { openMenu, SEPARATOR } from "./ContextMenu";
+import { MENU_GESTURE, openMenu, SEPARATOR } from "./ContextMenu";
 import { useDismiss } from "./ui";
 
 /** Where each light's colours start in the preview: lights come in list order. */
@@ -211,7 +211,7 @@ export function LightCards() {
       <div className="light-cards-head">
         <p className="hint">
           Each light with what it shows now and the effects that play on it. "Give it an effect of its own" puts one on
-          this light alone, over the rest. Right-click for more.
+          this light alone, over the rest. {MENU_GESTURE} a light for more.
         </p>
         <button type="button" className="chip" onClick={() => stageModePref.set("stage")}>
           <Grid3x3 size={13} /> Back to the stage

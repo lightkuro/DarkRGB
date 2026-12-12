@@ -12,7 +12,7 @@ import {
   X,
   Trash2,
 } from "lucide-react";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import changelog from "../../../CHANGELOG.md?raw";
 import {
   fullPref,
@@ -138,65 +138,133 @@ function General() {
   );
 }
 
-/** Letting a phone, or any other device on the network, be a remote. */
+/** When something happened, in words: "just now", "5 minutes ago", a date. */
+function ago(seconds: number): string {
+  const since = Date.now() / 1000 - seconds;
+  if (since < 90) return "just now";
+  if (since < 3600) return `${Math.round(since / 60)} minutes ago`;
+  if (since < 86400) return `${Math.round(since / 3600)} hours ago`;
+  return new Date(seconds * 1000).toLocaleDateString();
+}
+
+/** Letting another computer, a phone or a tablet on the network open darkRGB. */
 function Remote() {
   const status = useStatus();
+  const [qrAt, setQrAt] = useState(0);
   const remote = status?.remote;
   if (!remote) return null;
-  const addresses = (status?.networks ?? []).map((n) => `http://${n.address}:${remote.port}`);
+  const addresses = remote.addresses ?? [];
   const code = remote.code ? `${remote.code.slice(0, 3)} ${remote.code.slice(3)}` : null;
+  const devices = remote.devices ?? [];
+  const qrAddress = addresses[Math.min(qrAt, addresses.length - 1)];
   return (
     <>
-      <h3>Phone remote</h3>
+      <h3 id="other-devices">Other devices</h3>
       <div className="field inline">
         <span>
-          Let other devices connect
-          <span className="hint"> A phone or tablet on the same network can then play the show, after giving a code.</span>
+          Open darkRGB from other devices on this network
+          <span className="hint">
+            {" "}
+            A computer, phone or tablet on the same network can open darkRGB in its browser after typing a code
+            shown here. Off until you switch it on.
+          </span>
         </span>
         <Switch
-          checked={remote.wanted}
-          label="Let other devices connect"
+          checked={remote.on}
+          label="Open darkRGB from other devices on this network"
           disabled={!remote.local || !remote.available}
           onChange={(enabled) => engine.send({ type: "set_remote", enabled })}
         />
       </div>
       {!remote.local ? (
-        <p className="hint">This device is connected as a remote. Only the computer running darkRGB can change this.</p>
+        <p className="hint">This device is connected over the network. Only the computer running darkRGB can change this.</p>
       ) : !remote.available ? (
-        <p className="hint">
-          Not kept when darkRGB is started with one show file. Start it with <code>--lan</code> to let other
-          devices connect this time.
-        </p>
-      ) : remote.on && code ? (
+        <p className="hint">Not available: this computer gave darkRGB no random numbers to make a code with.</p>
+      ) : remote.on ? (
         <div className="remote-code">
-          <p>
-            On the other device, open{" "}
-            {addresses.length > 0 ? (
-              addresses.map((a, i) => (
-                <span key={a}>
-                  {i > 0 && " or "}
-                  <strong>{a}</strong>
-                </span>
-              ))
-            ) : (
-              <>this computer's address, port {remote.port},</>
-            )}{" "}
-            and enter this code:
-          </p>
-          <p className="code" aria-label={`Pairing code ${code}`}>
-            {code}
-          </p>
+          {remote.error && <p className="callout error">Could not open darkRGB to the network fully: {remote.error}.</p>}
+          {addresses.length > 0 && code && (
+            <div className="remote-open">
+              <div>
+                <p>
+                  On the other device, open{" "}
+                  {addresses.map((a, i) => (
+                    <span key={a}>
+                      {i > 0 && " or "}
+                      <strong>{`http://${a}:${remote.port}`}</strong>
+                    </span>
+                  ))}{" "}
+                  in a browser and enter this code:
+                </p>
+                <p className="code" aria-label={`Pairing code ${code}`}>
+                  {code}
+                </p>
+                <p className="hint">
+                  Or scan the square with a phone's camera: it opens darkRGB and enters the code by itself.
+                </p>
+              </div>
+              {qrAddress && (
+                <figure className="remote-qr">
+                  <img
+                    src={`/api/remote-qr.svg?address=${encodeURIComponent(qrAddress)}&c=${remote.code}`}
+                    width={150}
+                    height={150}
+                    alt={`QR code that opens http://${qrAddress}:${remote.port} and enters the code`}
+                  />
+                  {addresses.length > 1 && (
+                    <figcaption>
+                      <button type="button" className="link-button hint" onClick={() => setQrAt((qrAt + 1) % addresses.length)}>
+                        {qrAddress} · another address
+                      </button>
+                    </figcaption>
+                  )}
+                </figure>
+              )}
+            </div>
+          )}
           <p className="hint">
-            The code is new each time darkRGB starts, and a device that has given it is asked again then.
-            {!remote.wanted && " Other devices are shut out the next time darkRGB starts."}
+            Your computer may ask whether to let darkRGB on the network: allow it on private networks. The code is
+            new each time darkRGB starts; a device that has entered it is remembered until you forget it below.
+            {!remote.kept && " Started with one show file, this lasts until darkRGB closes."}
           </p>
         </div>
-      ) : remote.wanted ? (
-        <p className="hint">
-          Close darkRGB and open it again to start. Your computer may ask whether to allow darkRGB on the network;
-          say yes, for private networks.
-        </p>
       ) : null}
+      {remote.local && devices.length > 0 && (
+        <div className="paired-devices">
+          <h4>Remembered devices</h4>
+          <ul>
+            {devices.map((d) => (
+              <li key={d.id}>
+                <span className="paired-name">
+                  {d.name}
+                  {d.connected && <span className="paired-now">connected</span>}
+                </span>
+                <span className="hint">
+                  {d.address} · last seen {ago(d.last_seen)} · paired {new Date(d.paired * 1000).toLocaleDateString()}
+                </span>
+                <button
+                  type="button"
+                  className="button small subtle"
+                  title="It will have to enter the code again, and is disconnected now"
+                  onClick={() => engine.send({ type: "forget_device", id: d.id })}
+                >
+                  Forget
+                </button>
+              </li>
+            ))}
+          </ul>
+          {devices.length > 1 && (
+            <ConfirmButton
+              label="Forget all devices"
+              confirmLabel="Click again to forget every device"
+              className="button small subtle"
+              onConfirm={() => engine.send({ type: "forget_all_devices" })}
+            >
+              Forget all devices
+            </ConfirmButton>
+          )}
+        </div>
+      )}
     </>
   );
 }
@@ -467,8 +535,10 @@ export function actionName(action: Action, show: Show, effectName: (id: string) 
     }
     case "light_group":
       return `Lights: ${show.light_groups.find((g) => g.id === action.id)?.name ?? "?"}`;
-    case "blackout":
-      return "Blackout";
+    case "stop":
+      return "Stop and play";
+    case "output":
+      return "The lights' output";
     case "tap_tempo":
       return "Tap the tempo";
     case "hit":
@@ -481,8 +551,8 @@ export function actionName(action: Action, show: Show, effectName: (id: string) 
       return `Next scene of the kind ${show.scene_kinds?.find((k) => k.id === action.id)?.name ?? "?"}`;
     case "prev_scene":
       return "Previous scene";
-    case "freeze":
-      return "Freeze the picture";
+    case "pause":
+      return "Pause and play on";
     case "downbeat":
       return "Beat one";
   }
@@ -726,12 +796,13 @@ function LivePage({ show }: { show: Show }) {
             Scenes, effects, folders and groups of lights get their keys where they are listed, or in the Live view
             under Customize. These belong to the whole show.
           </p>
-          <KeyAssign action={{ type: "blackout" }} label="Blackout" />
+          <KeyAssign action={{ type: "stop" }} label="Stop and play" />
           <KeyAssign action={{ type: "tap_tempo" }} label="Tap the tempo" />
           <KeyAssign action={{ type: "hit" }} label="Fire a beat" />
           <KeyAssign action={{ type: "next_scene" }} label="Next scene" />
           <KeyAssign action={{ type: "prev_scene" }} label="Previous scene" />
-          <KeyAssign action={{ type: "freeze" }} label="Freeze the picture" />
+          <KeyAssign action={{ type: "pause" }} label="Pause and play on" />
+          <KeyAssign action={{ type: "output" }} label="The lights' output" />
           <KeyAssign action={{ type: "downbeat" }} label="This is beat one" />
           <p className="hint">
             Firing a beat sets off every effect that waits for one, such as Beat pulse and Ripple, with or without
@@ -765,7 +836,7 @@ function LivePage({ show }: { show: Show }) {
       ) : (
         <p className="hint">
           Keys for scenes and effects are set in the Live view, under Customize. The full layout has more here:
-          how often autopilot changes scene, fades, and keys for blackout, tempo and the rest.
+          how often autopilot changes scene, fades, and keys for stop, pause, tempo and the rest.
         </p>
       )}
     </>

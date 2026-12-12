@@ -176,6 +176,9 @@ export function TimelineView() {
   const [ghost, setGhost] = useState<{ pad: number; start: number; length: number } | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; at: number } | null>(null);
   const [busy, setBusy] = useState(false);
+  // Every hook comes before the early return below, or React fails when
+  // the show arrives after the first draw (an app reopened on Timeline).
+  const [dropping, setDropping] = useState(false);
   const lanes = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLDivElement>(null);
@@ -316,7 +319,6 @@ export function TimelineView() {
     begin(e, { kind: "move", grabbed: clip.id, at: timeAt(e), starts });
   };
 
-  const [dropping, setDropping] = useState(false);
   const chooseSong = async (file: File | undefined) => {
     if (!file) return;
     setBusy(true);

@@ -187,14 +187,15 @@ export type Action =
   | { type: "layer"; id: number }
   | { type: "layer_group"; id: number }
   | { type: "light_group"; id: number }
-  | { type: "blackout" }
+  | { type: "stop" }
+  | { type: "output" }
   | { type: "tap_tempo" }
   | { type: "hit" }
   | { type: "next_scene" }
   | { type: "prev_scene" }
   | { type: "next_of"; mood: Mood }
   | { type: "next_of_kind"; id: number }
-  | { type: "freeze" }
+  | { type: "pause" }
   | { type: "downbeat" }
   | { type: "colours"; id: number };
 
@@ -380,7 +381,7 @@ export interface Show {
   /** Kinds of scene the user made. Left out when there are none. */
   scene_kinds?: { id: number; name: string }[];
   bindings: Binding[];
-  master: { brightness: number; blackout: boolean; limit: number };
+  master: { brightness: number; limit: number };
   audio: {
     source: string;
     sensitivity: number;
@@ -439,6 +440,9 @@ export interface Show {
   timeline?: Timeline;
 }
 
+/** Whether the show runs. darkRGB starts stopped. */
+export type Run = "playing" | "paused" | "stopped";
+
 /** What is happening live, beyond what is saved in the show. */
 export interface Live {
   /** Ids of the keys being held down. */
@@ -447,8 +451,12 @@ export interface Live {
   pending_scene: number | null;
   /** The tempo tapped by hand, or 0 when the music's own is followed. */
   tapped_bpm: number;
-  /** The picture has been frozen by a press. */
-  frozen: boolean;
+  /** Playing, paused or stopped, as last pressed (a held Stop or Pause pad is in `held`). */
+  run: Run;
+  /** The lights are sent what the show draws; off, they are sent black. */
+  output: boolean;
+  /** Nothing is sent to the lights at all; they show their own. */
+  disconnected: boolean;
   /** The music has stopped and the scene chosen for that is showing. */
   idle: boolean;
   /** The show's schedule has the lights off at this time of day. */
@@ -546,17 +554,25 @@ export interface Status {
   show_file: string | null;
   /** Whether other devices on the network may connect, as a remote. */
   remote?: {
-    /** The engine is listening on the network now. */
+    /** Other devices on the network are let in now. */
     on: boolean;
-    /** What was chosen in Settings, for the next start. */
+    /** What was chosen in Settings, kept for the next start. */
     wanted: boolean;
     port: number;
+    /** This computer's addresses other devices can open darkRGB at now. */
+    addresses: string[];
+    /** Why it could not listen somewhere, while on. */
+    error: string | null;
     /** This page is open on the engine's own computer. */
     local: boolean;
     /** The code other devices are asked for. Only the computer itself is told. */
     code: string | null;
-    /** False when the choice cannot be kept (started with one show file). */
+    /** It can be switched on at all. */
     available: boolean;
+    /** The choice is kept for the next start (false when started with one show file). */
+    kept: boolean;
+    /** Devices that have given the code. Only the computer itself is told. */
+    devices: PairedDevice[] | null;
   };
   /** A window is sharing the screen with the engine now. */
   screen?: boolean;
@@ -634,6 +650,16 @@ export interface Library {
   hidden_effects?: string[];
   /** The music player's songs, in order. */
   music?: Track[];
+}
+
+/** A device that has given the pairing code. Times are seconds since 1970. */
+export interface PairedDevice {
+  id: number;
+  name: string;
+  address: string;
+  paired: number;
+  last_seen: number;
+  connected: boolean;
 }
 
 /** A song in the music player. Length and tempo are 0 until it has been read. */
@@ -946,7 +972,8 @@ export type Command =
   | { type: "remove_knob"; target: KnobTarget }
   | { type: "set_scene_mood"; id: number; mood: Mood }
   | { type: "set_idle"; scene: number | null; after?: number }
-  | { type: "set_master"; brightness?: number; blackout?: boolean; limit?: number }
+  | { type: "set_master"; brightness?: number; limit?: number }
+  | { type: "set_run"; run?: Run; output?: boolean; connected?: boolean }
   | { type: "set_audio"; source?: string; sensitivity?: number; delay_ms?: number; dynamics?: number; lead_ms?: number }
   | { type: "save_scene"; name: string }
   | { type: "recall_scene"; id: number }
@@ -987,6 +1014,8 @@ export type Command =
   | { type: "set_track_tempo"; file: string; bpm: number | null }
   | { type: "look_up_tempo"; file: string }
   | { type: "set_tempo_key"; key: string }
+  | { type: "forget_device"; id: number }
+  | { type: "forget_all_devices" }
   | { type: "screen_stop" }
   | { type: "rename_scene_set"; id: number; name: string }
   | { type: "remove_scene_set"; id: number }
@@ -1055,7 +1084,7 @@ class Engine {
   readonly hello = new Store<Hello | null>(null);
   readonly show = new Store<Show | null>(null);
   readonly status = new Store<Status | null>(null);
-  readonly live = new Store<Live>({ held: [], pending_scene: null, tapped_bpm: 0, frozen: false, idle: false, asleep: false });
+  readonly live = new Store<Live>({ held: [], pending_scene: null, tapped_bpm: 0, run: "playing", output: true, disconnected: false, idle: false, asleep: false });
   readonly library = new Store<Library>({
     available: false,
     current: null,
@@ -1108,6 +1137,21 @@ class Engine {
         if (needsCode) setTimeout(() => this.connect(), 3000);
         else this.open();
       });
+  }
+
+  /** A code that came in the link a QR code opens (`#pair=123456`), taken
+   * out of the address bar at once so it is not kept in history. */
+  private linkCode: string | null = (() => {
+    const found = /(?:^#|&)pair=(\d{6})/.exec(location.hash);
+    if (found) history.replaceState(null, "", location.pathname + location.search);
+    return found?.[1] ?? null;
+  })();
+
+  /** The code from the link this page was opened with, once. */
+  takeLinkCode(): string | null {
+    const code = this.linkCode;
+    this.linkCode = null;
+    return code;
   }
 
   /** Gives the pairing code typed on this device. */

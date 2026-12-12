@@ -5,7 +5,7 @@
 import { Bookmark, ChevronRight, Eye, EyeOff, Info, Pin, PinOff, Plus, Search, Volume2, Zap } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { engine, useHello, useLibrary, type EffectInfo, type SavedPattern } from "../engine";
-import { openMenu, SEPARATOR } from "./ContextMenu";
+import { MENU_GESTURE, openMenu, SEPARATOR, TOUCH } from "./ContextMenu";
 
 /** The frames the engine drew of one effect. */
 interface Preview {
@@ -283,7 +283,11 @@ export function EffectPicker({
               </div>
             </>
           ) : (
-            <span className="hint">Point at an effect, or press its ⓘ, to see it move and read what it does.</span>
+            <span className="hint">
+              {TOUCH
+                ? "Press an effect's ⓘ to see it move and read what it does."
+                : "Point at an effect, or press its ⓘ, to see it move and read what it does."}
+            </span>
           )}
         </div>
       </div>
@@ -322,7 +326,7 @@ export function EffectPicker({
                 className="section-toggle"
                 aria-expanded={!folded}
                 onClick={() => remember({ ...memory, folded: toggled(memory.folded, section.name) })}
-                title={section.name === HIDDEN ? "Effects you hid. Right-click one to show it again." : undefined}
+                title={section.name === HIDDEN ? `Effects you hid. ${MENU_GESTURE} one to show it again.` : undefined}
               >
                 <ChevronRight size={13} className="chevron" aria-hidden />
                 {section.name}
@@ -368,7 +372,7 @@ export function EffectPicker({
                         className={`tile-pin${pinnedIds.includes(tile.info.id) ? " on" : ""}`}
                         aria-label={pinnedIds.includes(tile.info.id) ? `Unpin ${tile.name}` : `Pin ${tile.name} to the top`}
                         aria-pressed={pinnedIds.includes(tile.info.id)}
-                        title={pinnedIds.includes(tile.info.id) ? "Unpin" : "Pin to the top. Right-click for more."}
+                        title={pinnedIds.includes(tile.info.id) ? "Unpin" : `Pin to the top. ${MENU_GESTURE} for more.`}
                         onClick={() => pin(tile.info!.id, !pinnedIds.includes(tile.info!.id))}
                       >
                         <Pin size={12} />

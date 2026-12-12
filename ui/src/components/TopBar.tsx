@@ -1,9 +1,9 @@
-import { ArrowUpCircle, ChevronDown, Monitor, Music, Pencil, Play, Power, Redo2, Settings as Gear, Sun, Undo2 } from "lucide-react";
+import { ArrowUpCircle, ChevronDown, Monitor, Music, Pause, Pencil, Play, Power, Redo2, Settings as Gear, Square, Sun, Undo2, Wifi } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { screenShare, stopSharing } from "../screenShare";
 import { MusicButton } from "./Music";
 import { HelpButton } from "./Help";
-import { engine, libraryOpen, perFrame, settingsPage, useHistory, useShow, useStatus, useView, viewPref } from "../engine";
+import { engine, libraryOpen, perFrame, settingsPage, useHistory, useLive, useShow, useStatus, useView, viewPref } from "../engine";
 import { AudioMeter } from "./AudioMeter";
 import { Keycap, useBinding } from "./Keys";
 import { Slider } from "./ui";
@@ -67,10 +67,9 @@ function ViewSwitch() {
 
 export function TopBar() {
   const show = useShow();
-  const blackoutKey = useBinding({ type: "blackout" });
   const history = useHistory();
   if (!show) return <header className="topbar" />;
-  const { brightness, blackout } = show.master;
+  const { brightness } = show.master;
   return (
     <header className="topbar">
       <div className="brand">
@@ -123,19 +122,10 @@ export function TopBar() {
         </div>
         <span className="master-value">{Math.round(brightness * 100)}%</span>
         <SharingScreen />
+        <NetworkChip />
         <UpdateButton />
         <MusicButton />
-        <button
-          type="button"
-          className={`blackout ${blackout ? "on" : ""}`}
-          aria-pressed={blackout}
-          title={blackout ? "Lights are off. Click to turn them back on." : "Turn all lights off"}
-          onClick={() => engine.send({ type: "set_master", blackout: !blackout })}
-        >
-          <Power size={15} />
-          {blackout ? "Lights off" : "Blackout"}
-          {blackoutKey && <Keycap binding={blackoutKey} />}
-        </button>
+        <TransportButtons />
         <HelpButton />
         <button
           type="button"
@@ -148,6 +138,91 @@ export function TopBar() {
         </button>
       </div>
     </header>
+  );
+}
+
+/**
+ * Play, pause and stop the show, and switch the lights' output. darkRGB
+ * starts stopped: nothing lights up until Play.
+ */
+export function TransportButtons() {
+  const live = useLive();
+  const stopKey = useBinding({ type: "stop" });
+  const pauseKey = useBinding({ type: "pause" });
+  const outputKey = useBinding({ type: "output" });
+  const run = live.run;
+  const set = (next: { run?: "playing" | "paused" | "stopped"; output?: boolean }) => engine.send({ type: "set_run", ...next });
+  const playing = run === "playing";
+  return (
+    <div className={`transport-buttons run-${run}`} role="group" aria-label="Play, pause, stop and output">
+      <button
+        type="button"
+        className={`transport-play ${playing ? "" : "ready"}`}
+        aria-label={playing ? "Pause" : run === "paused" ? "Play on" : "Play"}
+        title={
+          playing
+            ? "Pause: the lights hold the picture they show"
+            : run === "paused"
+              ? "Play on from where it paused"
+              : "Play: start the lights"
+        }
+        onClick={() => set({ run: playing ? "paused" : "playing" })}
+      >
+        {playing ? <Pause size={15} /> : <Play size={15} />}
+        <span className="transport-label">{playing ? "Pause" : "Play"}</span>
+        {playing && pauseKey && <Keycap binding={pauseKey} />}
+      </button>
+      <button
+        type="button"
+        className={`transport-stop ${run === "stopped" ? "on" : ""}`}
+        aria-label="Stop"
+        aria-pressed={run === "stopped"}
+        title={run === "stopped" ? "Stopped: the lights are dark" : "Stop: the effects stop and the lights go dark"}
+        onClick={() => set({ run: run === "stopped" ? "playing" : "stopped" })}
+      >
+        <Square size={13} />
+        {stopKey && <Keycap binding={stopKey} />}
+      </button>
+      <button
+        type="button"
+        className={`transport-output ${live.output ? "" : "off"}`}
+        aria-label="Output"
+        aria-pressed={live.output}
+        title={
+          live.output
+            ? "Output is on. Click to send the lights black while the preview plays on."
+            : "Output is off: the lights are sent black. Click to turn it on."
+        }
+        onClick={() => set({ output: !live.output })}
+      >
+        <Power size={15} />
+        {outputKey && <Keycap binding={outputKey} />}
+      </button>
+    </div>
+  );
+}
+
+/** While other devices are let in, says so, so it is never left on unnoticed.
+ * A click opens the Settings section that controls it. */
+function NetworkChip() {
+  const remote = useStatus()?.remote;
+  if (!remote?.on) return null;
+  const connected = remote.devices?.filter((d) => d.connected).length ?? 0;
+  const where = remote.addresses?.[0] ? ` at http://${remote.addresses[0]}:${remote.port}` : "";
+  return (
+    <button
+      type="button"
+      className="network-chip"
+      title={`Other devices on this network can open darkRGB${where}. Click for the code and the devices.`}
+      onClick={() => {
+        settingsPage.set("general");
+        setTimeout(() => document.getElementById("other-devices")?.scrollIntoView({ block: "start" }), 50);
+      }}
+    >
+      <Wifi size={14} aria-hidden />
+      <span className="network-chip-label">On the network</span>
+      {connected > 0 && <span className="network-chip-count">{connected}</span>}
+    </button>
   );
 }
 

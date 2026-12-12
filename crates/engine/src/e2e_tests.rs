@@ -15,6 +15,7 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
 use crate::app::Shared;
 use crate::commands::Command;
+use crate::live::Run;
 use crate::render_loop::{self, MSG_LAYOUT, MSG_PREVIEW};
 use crate::server::{self, Access};
 
@@ -187,21 +188,35 @@ fn blackout_and_disabling_a_device_stop_the_light() {
         .unwrap();
     wait_for("white", || sim.frame().iter().all(|b| *b == 255));
 
-    engine
-        .shared
-        .execute(&Command::SetMaster {
-            brightness: None,
-            blackout: Some(true),
-            limit: None,
-        })
-        .unwrap();
-    wait_for("black", || sim.frame().iter().all(|b| *b == 0));
+    let transport = |run: Option<Run>, output: Option<bool>, connected: Option<bool>| {
+        engine
+            .shared
+            .execute(&Command::SetRun { run, output, connected })
+            .unwrap();
+    };
+    // Stopped, the lights are sent black.
+    transport(Some(Run::Stopped), None, None);
+    wait_for("black when stopped", || sim.frame().iter().all(|b| *b == 0));
+    transport(Some(Run::Playing), None, None);
+    wait_for("white again", || sim.frame().iter().all(|b| *b == 255));
+    // The output off sends black while the show plays on.
+    transport(None, Some(false), None);
+    wait_for("black with the output off", || sim.frame().iter().all(|b| *b == 0));
+    transport(None, Some(true), None);
+    wait_for("white with the output on", || sim.frame().iter().all(|b| *b == 255));
+    // Disconnected, nothing at all is sent.
+    transport(None, None, Some(false));
+    std::thread::sleep(Duration::from_millis(150));
+    let before = sim.stats().frames;
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(sim.stats().frames, before, "nothing is sent while disconnected");
+    transport(None, None, Some(true));
+    wait_for("frames again once connected", || sim.stats().frames > before + 5);
 
     engine
         .shared
         .execute(&Command::SetMaster {
             brightness: Some(0.5),
-            blackout: Some(false),
             limit: None,
         })
         .unwrap();
@@ -796,12 +811,12 @@ fn a_held_key_flashes_and_a_toggled_key_stays() {
     wait_for("white again", || all(&sim, 255));
 
     // Toggled: each press flips it; letting go does nothing.
-    let dark = bind("KeyB", Action::Blackout, KeyMode::Toggle);
+    let dark = bind("KeyB", Action::Stop, KeyMode::Toggle);
     press(dark, true).unwrap();
     wait_for("blackout", || all(&sim, 0));
     press(dark, false).unwrap();
     std::thread::sleep(Duration::from_millis(100));
-    assert!(all(&sim, 0) && shared.show.lock().unwrap().master.blackout);
+    assert!(all(&sim, 0) && shared.live.lock().unwrap().run == Run::Stopped);
     press(dark, true).unwrap();
     wait_for("lights back", || all(&sim, 255));
 
@@ -1021,7 +1036,7 @@ async fn a_key_held_by_a_client_that_disappears_is_let_go() {
     assert_eq!(state["show"]["bindings"][0]["key"], "KeyF");
     assert_eq!(state["current_scene"], Value::Null);
     assert_eq!(live["held"], json!([]));
-    assert_eq!(live["frozen"], false);
+    assert_eq!(live["run"], "playing");
 
     let press = json!({ "type": "trigger", "binding": key, "down": true });
     ws.send(Message::Text(press.to_string().into())).await.unwrap();
@@ -1076,7 +1091,7 @@ fn a_performance_is_recorded_onto_the_timeline_and_plays_back() {
     run(Command::Bind {
         key: Some("KeyB".into()),
         label: String::new(),
-        action: Action::Blackout,
+        action: Action::Stop,
         mode: KeyMode::Hold,
     });
     let layer = shared.show.lock().unwrap().layers[0].id;
@@ -1091,7 +1106,7 @@ fn a_performance_is_recorded_onto_the_timeline_and_plays_back() {
         (
             show.scenes[0].id,
             show.scenes[1].id,
-            show.binding_for(Action::Blackout).unwrap().id,
+            show.binding_for(Action::Stop).unwrap().id,
             show.binding_for(Action::Layer { id: layer }).unwrap().id,
         )
     };
@@ -1103,15 +1118,7 @@ fn a_performance_is_recorded_onto_the_timeline_and_plays_back() {
     });
     let position = || shared.live.lock().unwrap().status().timeline.position;
     let clips = || shared.show.lock().unwrap().timeline.clips.clone();
-    let lights_out = || {
-        shared
-            .live
-            .lock()
-            .unwrap()
-            .overlay(&shared.show.lock().unwrap())
-            .master
-            .blackout
-    };
+    let lights_out = || shared.live.lock().unwrap().run_now(&shared.show.lock().unwrap()) == Run::Stopped;
     let press = |binding: u32, down: bool| run(Command::Trigger { binding, down });
 
     // Armed but not playing, nothing is written.
@@ -1328,11 +1335,7 @@ async fn another_device_is_let_in_only_after_giving_the_code() {
     let engine = Engine::start();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
-    let access = Access {
-        lan: true,
-        pairing: Some(Arc::new(Pairing::with("048213", "a-long-random-token"))),
-        ..Access::default()
-    };
+    let access = Access::open_to(Arc::new(Pairing::with("048213", None)));
     tokio::spawn(async move { axum::serve(listener, server::service(engine.shared.clone(), access)).await });
     let socket = |cookie: Option<&str>, host: String| {
         let mut request = format!("ws://127.0.0.1:{port}/ws").into_client_request().unwrap();
@@ -1894,26 +1897,23 @@ fn next_scene_previous_scene_freeze_and_speed() {
         sim.frame() != first
     };
     wait_for("plasma to move", || moving(&sim));
-    let freeze = pad(Action::Freeze);
+    let freeze = pad(Action::Pause);
     press(freeze);
-    assert!(shared.live.lock().unwrap().status().frozen);
+    assert_eq!(shared.live.lock().unwrap().status().run, Run::Paused);
     std::thread::sleep(Duration::from_millis(100));
-    assert!(!moving(&sim), "the picture should stand still while frozen");
-    shared
-        .execute(&Command::SetMaster {
-            brightness: None,
-            blackout: Some(true),
-            limit: None,
-        })
-        .unwrap();
-    wait_for("blackout while frozen", || all(&sim, 0));
-    shared
-        .execute(&Command::SetMaster {
-            brightness: None,
-            blackout: Some(false),
-            limit: None,
-        })
-        .unwrap();
+    assert!(!moving(&sim), "the picture should stand still while paused");
+    let output = |on: bool| {
+        shared
+            .execute(&Command::SetRun {
+                run: None,
+                output: Some(on),
+                connected: None,
+            })
+            .unwrap()
+    };
+    output(false);
+    wait_for("dark with the output off while paused", || all(&sim, 0));
+    output(true);
     press(freeze);
     wait_for("moving again", || moving(&sim));
 
@@ -2011,4 +2011,185 @@ fn autopilot_changes_scene_by_itself_and_a_press_restarts_its_count() {
         .unwrap();
     std::thread::sleep(Duration::from_millis(2500));
     assert_eq!(current(), Some(ids[2]), "off means it stays");
+}
+
+/// An HTTP request to `at` (an address and port), as a browser on another
+/// device would send it. Returns the status line, headers and body.
+async fn request_at(at: &str, method: &str, path: &str, cookie: Option<&str>, body: &str) -> (String, String, String) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let mut stream = tokio::net::TcpStream::connect(at).await.unwrap();
+    let cookie = cookie.map(|c| format!("Cookie: {c}\r\n")).unwrap_or_default();
+    let request = format!(
+        "{method} {path} HTTP/1.1\r\nHost: {at}\r\nOrigin: http://{at}\r\n{cookie}\
+         User-Agent: Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile Safari/537.36\r\n\
+         Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    stream.write_all(request.as_bytes()).await.unwrap();
+    let mut response = String::new();
+    let _ = stream.read_to_string(&mut response).await;
+    let (head, body) = response.split_once("\r\n\r\n").unwrap_or((&response, ""));
+    let status = head.lines().next().unwrap_or_default().to_string();
+    (status, head.to_string(), body.to_string())
+}
+
+/// Waits until a socket is closed by the other end, reading past anything
+/// else it sends.
+async fn closes(
+    ws: &mut (impl StreamExt<Item = Result<Message, tokio_tungstenite::tungstenite::Error>> + Unpin),
+) -> bool {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    loop {
+        match tokio::time::timeout_at(deadline, ws.next()).await {
+            Err(_) => return false,
+            Ok(None | Some(Err(_)) | Some(Ok(Message::Close(_)))) => return true,
+            Ok(Some(Ok(_))) => {}
+        }
+    }
+}
+
+/// Other devices are let in the moment the switch is on, shut out the
+/// moment it is off, and a paired device is remembered until forgotten,
+/// while the computer's own window stays connected throughout.
+/// 127.0.0.2 stands in for this computer's address on the network.
+#[tokio::test(flavor = "multi_thread")]
+async fn other_devices_are_let_in_and_shut_out_at_once_and_remembered() {
+    use crate::pairing::Pairing;
+    let engine = Engine::start();
+    let shared = engine.shared.clone();
+    let dir = std::env::temp_dir().join(format!("darkrgb-lan-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let store = dir.join("devices.json");
+    let pairing = Arc::new(Pairing::with("048213", Some(store.clone())));
+    let _ = shared.pairing.set(pairing.clone());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    shared.remote.lock().unwrap().port = port;
+    let access = Access {
+        lan: shared.lan.subscribe(),
+        pairing: Some(pairing.clone()),
+        ..Access::default()
+    };
+    let service = server::service(shared.clone(), access.clone());
+    tokio::spawn(async move { axum::serve(listener, service).await });
+    tokio::spawn(crate::lan::run(
+        shared.clone(),
+        access,
+        port,
+        Some(vec![std::net::Ipv4Addr::new(127, 0, 0, 2)]),
+    ));
+    let far = format!("127.0.0.2:{port}");
+    let wait_until = |what: &'static str, done: Box<dyn Fn() -> bool + Send>| async move {
+        let started = Instant::now();
+        while !done() {
+            assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "timed out waiting for {what}"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    };
+    let socket = |cookie: String| {
+        let mut request = format!("ws://{far}/ws").into_client_request().unwrap();
+        request
+            .headers_mut()
+            .insert("Origin", format!("http://{far}").parse().unwrap());
+        request.headers_mut().insert("Cookie", cookie.parse().unwrap());
+        tokio_tungstenite::connect_async(request)
+    };
+
+    // Off, as it starts: nothing listens on the network address.
+    assert!(tokio::net::TcpStream::connect(&far).await.is_err());
+    let (mut window, _) = tokio_tungstenite::connect_async(format!("ws://127.0.0.1:{port}/ws"))
+        .await
+        .unwrap();
+    next_json(&mut window, "state").await;
+
+    // Switched on: listening at once, without a restart.
+    shared.execute(&Command::SetRemote { enabled: true }).unwrap();
+    let s = shared.clone();
+    wait_until(
+        "the network listener",
+        Box::new(move || s.remote.lock().unwrap().addresses == ["127.0.0.2"]),
+    )
+    .await;
+    let (status, _, body) = request_at(&far, "GET", "/api/access", None, "").await;
+    assert!(status.contains("200"), "{status}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&body).unwrap(),
+        json!({ "paired": false })
+    );
+
+    // Paired with the code, the device is named from its browser and listed
+    // on the computer as connected.
+    let pair = |at: String| async move {
+        let (status, head, _) = request_at(&at, "POST", "/api/pair", None, r#"{"code":"048213"}"#).await;
+        assert!(status.contains("200"), "{status}");
+        head.lines()
+            .find_map(|l| {
+                l.to_lowercase()
+                    .starts_with("set-cookie:")
+                    .then(|| l[11..].trim().to_string())
+            })
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_string()
+    };
+    let cookie = pair(far.clone()).await;
+    let (mut phone, _) = socket(cookie.clone()).await.unwrap();
+    next_json(&mut phone, "state").await;
+    let device = loop {
+        let status = next_json(&mut window, "status").await;
+        let devices = &status["remote"]["devices"];
+        if devices[0]["connected"] == true {
+            assert_eq!(devices[0]["name"], "Android · Chrome");
+            assert_eq!(status["remote"]["code"], "048213");
+            break devices[0]["id"].as_u64().unwrap() as u32;
+        }
+    };
+    assert!(
+        !std::fs::read_to_string(&store)
+            .unwrap()
+            .contains(cookie.split('=').nth(1).unwrap()),
+        "only a hash of the token is written down"
+    );
+
+    // Forgotten: cut off at once, and refused after.
+    shared.execute(&Command::ForgetDevice { id: device }).unwrap();
+    assert!(closes(&mut phone).await, "a forgotten device is disconnected");
+    assert!(socket(cookie.clone()).await.is_err());
+
+    // Paired again, then switched off: cut off, and the address closes.
+    let cookie = pair(far.clone()).await;
+    let (mut phone, _) = socket(cookie.clone()).await.unwrap();
+    next_json(&mut phone, "state").await;
+    shared.execute(&Command::SetRemote { enabled: false }).unwrap();
+    assert!(closes(&mut phone).await, "shut out the moment it is switched off");
+    let started = Instant::now();
+    while tokio::net::TcpStream::connect(&far).await.is_ok() {
+        assert!(
+            started.elapsed() < Duration::from_secs(5),
+            "the network listener stayed open"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // The computer's own window never noticed.
+    next_json(&mut window, "status").await;
+
+    // darkRGB starts again: the device is still known, with a new code.
+    assert!(Pairing::with("111111", Some(store.clone())).knows(Some(&cookie)));
+    // And back on, it is let straight in.
+    shared.execute(&Command::SetRemote { enabled: true }).unwrap();
+    let s = shared.clone();
+    wait_until(
+        "the listener again",
+        Box::new(move || !s.remote.lock().unwrap().addresses.is_empty()),
+    )
+    .await;
+    let (_, _, body) = request_at(&far, "GET", "/api/access", Some(&cookie), "").await;
+    assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), json!({ "paired": true }));
+    shared.execute(&Command::SetRemote { enabled: false }).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
 }

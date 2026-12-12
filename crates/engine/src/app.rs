@@ -167,14 +167,18 @@ impl History {
 }
 
 /// Whether other devices on the network may open the UI.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Remote {
-    /// The server is listening on the network now.
+    /// Other devices are let in now.
     pub on: bool,
-    /// What the user chose in Settings, for the next start.
+    /// What the user chose in Settings, kept for the next start.
     pub wanted: bool,
     /// The port the UI is served on.
     pub port: u16,
+    /// This computer's addresses that other devices can open it at now.
+    pub addresses: Vec<String>,
+    /// Why it could not listen somewhere, while on.
+    pub error: Option<String>,
 }
 
 pub struct Shared {
@@ -212,6 +216,12 @@ pub struct Shared {
     pub notice: Mutex<Option<String>>,
     /// Whether other devices on the network may connect.
     pub remote: Mutex<Remote>,
+    /// The same switch, for what has to act the moment it changes: the
+    /// listeners on the network and other devices' connections.
+    pub lan: watch::Sender<bool>,
+    /// The code other devices give, and the devices that have given it.
+    /// Unset only if the system had no random numbers to make a code with.
+    pub pairing: std::sync::OnceLock<Arc<crate::pairing::Pairing>>,
     /// What is happening live: held keys, a tapped tempo, a waiting scene.
     pub live: Mutex<Live>,
     /// The scene that what is playing was last the same as, so that the
@@ -268,6 +278,8 @@ impl Shared {
             knob_moves: Mutex::new(Vec::new()),
             notice: Mutex::new(notice),
             remote: Mutex::new(Remote::default()),
+            lan: watch::Sender::new(false),
+            pairing: std::sync::OnceLock::new(),
             live: Mutex::new(Live::default()),
             base_scene: Mutex::new(None),
             live_rev: watch::Sender::new(1),
@@ -413,9 +425,45 @@ impl Shared {
             } => return self.new_show(name.as_deref(), *keep_lights, *kind),
             Command::ExportShow => return self.export_show(),
             Command::SetRemote { enabled } => return self.set_remote(*enabled),
+            Command::ForgetDevice { id } => {
+                let pairing = self.pairing.get().ok_or("no device has been paired")?;
+                return if pairing.forget(*id) {
+                    Ok(None)
+                } else {
+                    Err("that device is not paired".into())
+                };
+            }
+            Command::SetRun { run, output, connected } => {
+                let mut live = self.live.lock().unwrap();
+                if let Some(run) = run {
+                    live.run = *run;
+                }
+                if let Some(on) = output {
+                    live.output_off = !on;
+                }
+                if let Some(connected) = connected {
+                    live.disconnected = !connected;
+                }
+                drop(live);
+                self.bump_live();
+                return Ok(None);
+            }
+            Command::ForgetAllDevices => {
+                if let Some(pairing) = self.pairing.get() {
+                    pairing.forget_all();
+                }
+                return Ok(None);
+            }
             Command::TimelinePlay { from } => {
                 // One thing plays at a time: a song stops for the timeline.
                 self.music.lock().unwrap().player.pause(self.now());
+                // The timeline is the show; playing it plays the lights.
+                {
+                    let mut live = self.live.lock().unwrap();
+                    if live.run == crate::live::Run::Stopped {
+                        live.run = crate::live::Run::Playing;
+                    }
+                }
                 return self.timeline_play(*from);
             }
             Command::PlayTrack { .. }
@@ -893,7 +941,6 @@ impl Shared {
             let command = match target {
                 KnobTarget::Brightness => Command::SetMaster {
                     brightness: Some(value),
-                    blackout: None,
                     limit: None,
                 },
                 KnobTarget::Fader { n } => Command::SetFader { n, value },
@@ -1340,20 +1387,31 @@ impl Shared {
 
     /// Remembers whether other devices may connect. The server listens
     /// where it was told to when it started, so this is for next time.
+    /// Lets other devices on the network in, or shuts them out, at once.
+    /// The choice is kept for the next start when there is a library;
+    /// started with one show file, it lasts until darkRGB closes.
     fn set_remote(&self, enabled: bool) -> Result<Option<String>, String> {
-        let library = self.library()?;
-        library
-            .set_remote(enabled)
-            .map_err(|e| format!("could not save that choice: {e}"))?;
-        let mut remote = self.remote.lock().unwrap();
-        remote.wanted = enabled;
-        Ok((remote.on != enabled).then(|| {
-            if enabled {
-                format!("Other devices can connect the next time {APP_NAME} starts.")
-            } else {
-                format!("Other devices are shut out the next time {APP_NAME} starts.")
+        if enabled && self.pairing.get().is_none() {
+            return Err(
+                "other devices cannot be let in: this computer gave no random numbers to make a code with".into(),
+            );
+        }
+        if let Some(library) = &self.library {
+            library
+                .set_remote(enabled)
+                .map_err(|e| format!("could not save that choice: {e}"))?;
+        }
+        {
+            let mut remote = self.remote.lock().unwrap();
+            remote.wanted = enabled;
+            remote.on = enabled;
+            if !enabled {
+                remote.addresses.clear();
+                remote.error = None;
             }
-        }))
+        }
+        self.lan.send_replace(enabled);
+        Ok(None)
     }
 
     /// Renames any show in the library. The open one goes the usual way,
@@ -1511,18 +1569,12 @@ impl Shared {
             Action::TapTempo => self.execute(&Command::Tap),
             Action::Downbeat => self.execute(&Command::Downbeat),
             Action::Hit => self.execute(&Command::Hit),
-            Action::Freeze => {
-                let mut live = self.live.lock().unwrap();
-                live.frozen = !live.frozen;
-                drop(live);
+            Action::Pause | Action::Stop | Action::Output => {
+                self.live.lock().unwrap().press_transport(action);
                 self.bump_live();
                 Ok(None)
             }
-            Action::Layer { .. }
-            | Action::LayerGroup { .. }
-            | Action::LightGroup { .. }
-            | Action::Blackout
-            | Action::Colours { .. } => {
+            Action::Layer { .. } | Action::LayerGroup { .. } | Action::LightGroup { .. } | Action::Colours { .. } => {
                 self.flip(action);
                 Ok(None)
             }
@@ -1545,10 +1597,6 @@ impl Shared {
                 .iter_mut()
                 .find(|g| g.id == id)
                 .map(|g| g.enabled = !g.enabled),
-            Action::Blackout => {
-                show.master.blackout = !show.master.blackout;
-                Some(())
-            }
             // The same pad again gives the effects their own colours back.
             Action::Colours { id } => show.live.swatches.iter().any(|s| s.id == id).then(|| {
                 show.live.colours = if show.live.colours == Some(id) { None } else { Some(id) };
@@ -1560,7 +1608,9 @@ impl Shared {
             | Action::PrevScene
             | Action::NextOf { .. }
             | Action::NextOfKind { .. }
-            | Action::Freeze
+            | Action::Pause
+            | Action::Stop
+            | Action::Output
             | Action::Downbeat => None,
         };
         drop(show);
@@ -2372,7 +2422,7 @@ mod tests {
             assert!(!show.flash.on() && show.flash.decided, "strobes are expected there");
             assert_eq!(show.scenes.len(), Kind::Club.looks().len());
             assert!(show.live.auto.enabled);
-            assert!(show.bindings.iter().any(|b| b.action == Action::Blackout));
+            assert!(show.bindings.iter().any(|b| b.action == Action::Stop));
             assert_eq!(show.output.frame_rate, 30, "the computer's settings still come along");
         }
         run(Command::OpenShow {
@@ -2661,7 +2711,7 @@ mod tests {
             .show
             .lock()
             .unwrap()
-            .add_pad(None, "", Action::Blackout, KeyMode::Toggle);
+            .add_pad(None, "", Action::Stop, KeyMode::Toggle);
         let learn = |target| shared.execute(&Command::MidiLearn { target }).unwrap();
         let note_of = |id: u32| {
             shared
@@ -2712,13 +2762,14 @@ mod tests {
         shared.midi_message(&[0x90, 36, 100]);
         assert_eq!((note_of(pad), note_of(other).map(|n| n.note)), (None, Some(36)));
         shared.midi_message(&[0x90, 36, 100]);
-        assert!(
-            shared.show.lock().unwrap().master.blackout,
-            "the note now switches blackout"
+        assert_eq!(
+            shared.live.lock().unwrap().run,
+            crate::live::Run::Stopped,
+            "the note now stops the show"
         );
         shared.midi_message(&[0x90, 36, 0]);
         shared.midi_message(&[0x90, 36, 100]);
-        assert!(!shared.show.lock().unwrap().master.blackout);
+        assert_eq!(shared.live.lock().unwrap().run, crate::live::Run::Playing);
 
         // Knobs: taught the same way, applied once a frame, the latest position winning.
         learn(Some(LearnTarget::Knob {
@@ -2826,8 +2877,13 @@ mod tests {
         let steps = shared.history.lock().unwrap().undo.len();
         run(Command::SetMaster {
             brightness: Some(0.4),
-            blackout: Some(true),
             limit: None,
+        })
+        .unwrap();
+        run(Command::SetRun {
+            run: Some(crate::live::Run::Stopped),
+            output: Some(false),
+            connected: None,
         })
         .unwrap();
         run(Command::SetFader { n: 1, value: 0.7 }).unwrap();
@@ -2835,7 +2891,8 @@ mod tests {
         run(Command::Undo).unwrap();
         {
             let show = shared.show.lock().unwrap();
-            assert_eq!((show.master.brightness, show.master.blackout), (0.4, true));
+            assert_eq!(show.master.brightness, 0.4);
+            assert_eq!(shared.live.lock().unwrap().run, crate::live::Run::Stopped);
             assert_eq!(show.live.faders[0], 0.7);
         }
         // A change that did nothing is not a step.

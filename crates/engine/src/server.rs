@@ -34,7 +34,7 @@ use darkrgb_core::show::FRAME_RATES;
 use darkrgb_core::{BANDS, Kind, color, effects};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, watch};
 use tokio::time::MissedTickBehavior;
 
 use crate::app::{APP_NAME, BUILD, Discovered, Shared, VERSION};
@@ -46,17 +46,43 @@ use crate::pairing::{Pairing, Refused};
 struct Assets;
 
 /// Who may connect.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct Access {
-    /// Accept connections addressed to any host name, for use from other
-    /// devices on the network. Off by default.
-    pub lan: bool,
+    /// Whether other devices on the network are let in now: connections
+    /// addressed to any host name are then accepted, and paired devices
+    /// may control the lights. Follows the switch in Settings; off by
+    /// default.
+    pub lan: watch::Receiver<bool>,
     /// One extra origin allowed to connect, for the UI's development server.
     pub dev_origin: Option<String>,
     /// What a device other than this computer must show before it may
-    /// control anything. `None` asks nothing, which is right only while
-    /// `lan` is off and nothing but this computer can connect.
+    /// control anything. Without it no other device is ever let in.
     pub pairing: Option<Arc<Pairing>>,
+}
+
+impl Default for Access {
+    fn default() -> Self {
+        Self {
+            lan: watch::channel(false).1,
+            dev_origin: None,
+            pairing: None,
+        }
+    }
+}
+
+impl Access {
+    /// Other devices let in for good, as for tests.
+    pub fn open_to(pairing: Arc<Pairing>) -> Self {
+        Self {
+            lan: watch::channel(true).1,
+            pairing: Some(pairing),
+            ..Self::default()
+        }
+    }
+
+    fn lan_on(&self) -> bool {
+        *self.lan.borrow()
+    }
 }
 
 #[derive(Clone)]
@@ -98,6 +124,7 @@ fn router(shared: Arc<Shared>, access: Access) -> Router {
         .route("/api/access", get(access_handler))
         .route("/api/serial-ports", get(serial_ports_handler))
         .route("/api/pair", post(pair_handler).layer(DefaultBodyLimit::max(1024)))
+        .route("/api/remote-qr.svg", get(remote_qr_handler))
         .route(
             "/api/import",
             post(import_handler).layer(DefaultBodyLimit::max(MAX_IMPORT_BYTES)),
@@ -339,7 +366,7 @@ fn allowed(headers: &HeaderMap, access: &Access) -> bool {
     let Some(host) = headers.get(header::HOST).and_then(|h| h.to_str().ok()) else {
         return false;
     };
-    if !access.lan && !is_loopback_name(host_name(host)) {
+    if !access.lan_on() && !is_loopback_name(host_name(host)) {
         return false;
     }
     match headers.get(header::ORIGIN).map(|o| o.to_str()) {
@@ -364,13 +391,18 @@ fn is_local(headers: &HeaderMap, peer: SocketAddr) -> bool {
 }
 
 /// Whether the caller may see and change the show: it is this computer,
-/// or it has been paired.
+/// or other devices are let in and it has been paired.
 fn may_control(headers: &HeaderMap, peer: SocketAddr, access: &Access) -> bool {
-    let Some(pairing) = &access.pairing else {
-        return true;
-    };
+    is_local(headers, peer) || paired_device(headers, access).is_some()
+}
+
+/// The paired device a request comes from, while other devices are let in.
+fn paired_device(headers: &HeaderMap, access: &Access) -> Option<u32> {
+    if !access.lan_on() {
+        return None;
+    }
     let cookies = headers.get(header::COOKIE).and_then(|c| c.to_str().ok());
-    is_local(headers, peer) || pairing.knows(cookies)
+    access.pairing.as_ref()?.device_of(cookies)
 }
 
 fn json_response(status: StatusCode, body: Value) -> Response {
@@ -418,18 +450,23 @@ async fn pair_handler(
     if !allowed(&headers, &state.access) || headers.get(header::ORIGIN).is_none() {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let Some(pairing) = &state.access.pairing else {
+    // This computer needs no code.
+    if is_local(&headers, peer) {
         return json_response(StatusCode::OK, json!({ "ok": true }));
+    }
+    let (Some(pairing), true) = (&state.access.pairing, state.access.lan_on()) else {
+        return StatusCode::FORBIDDEN.into_response();
     };
     let typed = serde_json::from_str::<Value>(&body)
         .ok()
         .and_then(|v| v.get("code").and_then(Value::as_str).map(str::to_string))
         .unwrap_or_default();
-    match pairing.try_code(&typed, peer.ip(), Instant::now()) {
-        Ok(_) => {
-            log::info!("paired a device at {}", peer.ip());
+    let name = crate::pairing::device_name(headers.get(header::USER_AGENT).and_then(|v| v.to_str().ok()));
+    match pairing.try_code(&typed, peer.ip(), Instant::now(), &name) {
+        Ok(token) => {
+            log::info!("paired a device at {} ({name})", peer.ip());
             let mut response = json_response(StatusCode::OK, json!({ "ok": true }));
-            if let Ok(cookie) = HeaderValue::from_str(&pairing.cookie()) {
+            if let Ok(cookie) = HeaderValue::from_str(&Pairing::cookie(&token)) {
                 response.headers_mut().insert(header::SET_COOKIE, cookie);
             }
             response
@@ -457,11 +494,24 @@ async fn ws_handler(
     if !allowed(&headers, &state.access) || !may_control(&headers, peer, &state.access) {
         return StatusCode::FORBIDDEN.into_response();
     }
-    // Only this computer is shown the code, and only it may decide
-    // whether other devices are let in.
+    // Only this computer is shown the code and the paired devices, and
+    // only it may decide whether other devices are let in.
+    let local = is_local(&headers, peer);
+    let device = if local {
+        None
+    } else {
+        paired_device(&headers, &state.access)
+    };
+    let pairing = state.access.pairing.clone();
+    if let (Some(id), Some(pairing)) = (device, &pairing) {
+        pairing.seen(id, peer.ip());
+    }
     let here = Here {
-        local: state.access.pairing.is_none() || is_local(&headers, peer),
-        code: state.access.pairing.as_ref().map(|p| p.code().to_string()),
+        local,
+        code: pairing.as_ref().map(|p| p.code().to_string()),
+        pairing,
+        device,
+        lan: state.access.lan.clone(),
     };
     ws.max_message_size(64 * 1024)
         .on_upgrade(move |socket| client(socket, state.shared, here))
@@ -471,8 +521,57 @@ async fn ws_handler(
 struct Here {
     /// The connection is from this computer.
     local: bool,
-    /// The pairing code, if other devices may connect.
+    /// The pairing code, shown on this computer only.
     code: Option<String>,
+    pairing: Option<Arc<Pairing>>,
+    /// The paired device it is, if it is not this computer.
+    device: Option<u32>,
+    /// Whether other devices are let in: another device's connection
+    /// ends when they are shut out.
+    lan: watch::Receiver<bool>,
+}
+
+/// A QR code of the address another device opens, with the code in the
+/// part of the link that never leaves that device, so scanning it pairs
+/// the device at once. This computer only, as it holds the code.
+async fn remote_qr_handler(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    Query(query): Query<std::collections::HashMap<String, String>>,
+) -> Response {
+    if !allowed(&headers, &state.access) || !is_local(&headers, peer) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Some(pairing) = &state.access.pairing else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let remote = state.shared.remote.lock().unwrap().clone();
+    let address = query.get("address").cloned().unwrap_or_default();
+    if !remote.on || !remote.addresses.contains(&address) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let link = format!("http://{address}:{}/#pair={}", remote.port, pairing.code());
+    match qrcode::QrCode::new(link.as_bytes()) {
+        Ok(code) => {
+            let svg = code
+                .render::<qrcode::render::svg::Color>()
+                .min_dimensions(200, 200)
+                .quiet_zone(true)
+                .dark_color(qrcode::render::svg::Color("#000000"))
+                .light_color(qrcode::render::svg::Color("#ffffff"))
+                .build();
+            (
+                [
+                    (header::CONTENT_TYPE, "image/svg+xml"),
+                    (header::CACHE_CONTROL, "no-store"),
+                ],
+                svg,
+            )
+                .into_response()
+        }
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
 }
 
 async fn static_handler(State(state): State<AppState>, headers: HeaderMap, uri: Uri) -> Response {
@@ -626,14 +725,21 @@ fn already_added(found: &Discovered, device: &darkrgb_core::Device) -> bool {
 /// Whether other devices may connect, and, for this computer only, the
 /// code they need.
 fn remote_status(shared: &Shared, here: &Here) -> Value {
-    let remote = *shared.remote.lock().unwrap();
+    let remote = shared.remote.lock().unwrap().clone();
+    let devices = here.local.then(|| shared.pairing.get().map(|p| p.devices())).flatten();
     json!({
         "on": remote.on,
         "wanted": remote.wanted,
         "port": remote.port,
+        "addresses": remote.addresses,
+        "error": remote.error,
         "local": here.local,
-        "code": here.code.as_deref().filter(|_| here.local),
-        "available": shared.library.is_some(),
+        "code": here.code.as_deref().filter(|_| here.local && *here.lan.borrow()),
+        // It can be switched on at all.
+        "available": shared.pairing.get().is_some(),
+        // The choice is kept for the next start.
+        "kept": shared.library.is_some(),
+        "devices": devices,
     })
 }
 
@@ -686,11 +792,34 @@ fn result_message(req: Option<&Value>, outcome: Result<Option<String>, String>) 
     }
 }
 
+/// Waits for a change; for ever if there is nothing to watch, or if what
+/// is watched can no longer change.
+async fn changed<T>(watched: Option<&mut watch::Receiver<T>>) {
+    if let Some(rx) = watched
+        && rx.changed().await.is_ok()
+    {
+        return;
+    }
+    std::future::pending().await
+}
+
 async fn client(socket: WebSocket, shared: Arc<Shared>, here: Here) {
     let (mut tx, mut rx) = socket.split();
     if tx.send(Message::Text(hello().into())).await.is_err() {
         return;
     }
+    // Another device is counted as connected while this runs, and is cut
+    // off when other devices are shut out or it is forgotten.
+    let _connected = match (&here.pairing, here.device) {
+        (Some(pairing), Some(id)) => Some(pairing.connect(id)),
+        _ => None,
+    };
+    let mut shut_out = (!here.local).then(|| here.lan.clone());
+    let mut forgotten = here
+        .pairing
+        .as_ref()
+        .filter(|_| here.device.is_some())
+        .map(|p| p.subscribe());
 
     let mut revision = shared.revision.subscribe();
     revision.mark_changed();
@@ -746,6 +875,22 @@ async fn client(socket: WebSocket, shared: Arc<Shared>, here: Here) {
             _ = audio_tick.tick() => Some(Message::Text(audio_message(&shared).into())),
             _ = status_tick.tick() => Some(Message::Text(status_message(&shared, &here).into())),
             Some(text) = result_rx.recv() => Some(Message::Text(text.into())),
+            () = changed(shut_out.as_mut()) => {
+                let open = shut_out.as_mut().is_some_and(|lan| *lan.borrow_and_update());
+                if !open {
+                    let _ = tx.send(Message::Close(None)).await;
+                    break;
+                }
+                None
+            }
+            () = changed(forgotten.as_mut()) => {
+                let paired = here.device.zip(here.pairing.as_ref()).is_some_and(|(id, pairing)| pairing.is_paired(id));
+                if !paired {
+                    let _ = tx.send(Message::Close(None)).await;
+                    break;
+                }
+                None
+            }
             incoming = rx.next() => match incoming {
                 Some(Ok(Message::Text(text))) => {
                     handle(&shared, text.as_str(), &result_tx, &mut holding, here.local).map(|t| Message::Text(t.into()))
@@ -788,7 +933,11 @@ fn handle(
         Ok(command) => command,
         Err(e) => return result_message(id.as_ref(), Err(format!("unknown or malformed command: {e}"))),
     };
-    if matches!(command, Command::SetRemote { .. }) && !local {
+    if matches!(
+        command,
+        Command::SetRemote { .. } | Command::ForgetDevice { .. } | Command::ForgetAllDevices
+    ) && !local
+    {
         let refusal = "whether other devices may connect can only be changed on the computer itself";
         return result_message(id.as_ref(), Err(refusal.into()));
     }
@@ -892,10 +1041,7 @@ mod tests {
 
     #[test]
     fn lan_mode_accepts_other_host_names_but_still_checks_origin() {
-        let lan = Access {
-            lan: true,
-            ..Access::default()
-        };
+        let lan = Access::open_to(Arc::new(Pairing::with("048213", None)));
         assert!(allowed(
             &headers(Some("192.168.1.20:7420"), Some("http://192.168.1.20:7420")),
             &lan
@@ -908,9 +1054,13 @@ mod tests {
 
     #[test]
     fn another_device_needs_the_pairing_cookie_and_this_computer_does_not() {
-        let pairing = Arc::new(Pairing::with("048213", "secret-token"));
+        let pairing = Arc::new(Pairing::with("048213", None));
+        let token = pairing
+            .try_code("048213", "192.168.1.77".parse().unwrap(), Instant::now(), "phone")
+            .unwrap();
+        let (switch, lan) = watch::channel(true);
         let access = Access {
-            lan: true,
+            lan,
             pairing: Some(pairing.clone()),
             ..Access::default()
         };
@@ -927,11 +1077,8 @@ mod tests {
 
         let lan_host = headers(Some("192.168.1.20:7420"), Some("http://192.168.1.20:7420"));
         assert!(!may_control(&lan_host, phone, &access), "a phone that has not paired");
-        assert!(may_control(
-            &with_cookie("192.168.1.20:7420", "darkrgb_pair=secret-token"),
-            phone,
-            &access
-        ));
+        let paired = with_cookie("192.168.1.20:7420", &format!("darkrgb_pair={token}"));
+        assert!(may_control(&paired, phone, &access));
         assert!(!may_control(
             &with_cookie("192.168.1.20:7420", "darkrgb_pair=048213"),
             phone,
@@ -946,8 +1093,14 @@ mod tests {
         );
         assert!(!is_local(&rebound, here));
         assert!(!may_control(&rebound, here, &access));
-        // With the network closed there is nothing to pair with.
+        // With the network closed this computer is still let in, and a
+        // paired device is not, whatever it carries.
         assert!(may_control(&local, here, &Access::default()));
+        switch.send_replace(false);
+        assert!(!may_control(&paired, phone, &access));
+        assert!(may_control(&local, here, &access));
+        switch.send_replace(true);
+        assert!(may_control(&paired, phone, &access));
     }
 
     #[test]
@@ -957,21 +1110,35 @@ mod tests {
             on: true,
             wanted: true,
             port: 7420,
+            addresses: vec!["192.168.1.5".into()],
+            error: None,
         };
-        let code = Some("048213".to_string());
-        let local = remote_status(
-            &shared,
-            &Here {
-                local: true,
-                code: code.clone(),
-            },
+        let pairing = Arc::new(Pairing::with("048213", None));
+        let _ = pairing.try_code(
+            "048213",
+            "192.168.1.77".parse().unwrap(),
+            Instant::now(),
+            "Android · Chrome",
         );
+        let _ = shared.pairing.set(pairing.clone());
+        let here = |local: bool| Here {
+            local,
+            code: Some("048213".to_string()),
+            pairing: Some(pairing.clone()),
+            device: None,
+            lan: watch::channel(true).1,
+        };
+        let local = remote_status(&shared, &here(true));
         assert_eq!(
-            (&local["code"], &local["on"], &local["port"]),
-            (&json!("048213"), &json!(true), &json!(7420))
+            (&local["code"], &local["on"], &local["port"], &local["addresses"][0]),
+            (&json!("048213"), &json!(true), &json!(7420), &json!("192.168.1.5"))
         );
-        let phone = remote_status(&shared, &Here { local: false, code });
-        assert_eq!((&phone["code"], &phone["local"]), (&Value::Null, &json!(false)));
+        assert_eq!(local["devices"][0]["name"], "Android · Chrome");
+        let phone = remote_status(&shared, &here(false));
+        assert_eq!(
+            (&phone["code"], &phone["local"], &phone["devices"]),
+            (&Value::Null, &json!(false), &Value::Null)
+        );
 
         let shared = Arc::new(shared);
         let (results, _rx) = mpsc::channel(4);
@@ -979,10 +1146,22 @@ mod tests {
         let ask = r#"{"req":1,"type":"set_remote","enabled":true}"#;
         let reply = handle(&shared, ask, &results, &mut holding, false).unwrap();
         assert!(reply.contains("only be changed on the computer itself"), "{reply}");
-        // From this computer it gets as far as needing somewhere to keep
-        // the choice, which this test does not have.
+        for other in [
+            r#"{"req":2,"type":"forget_device","id":1}"#,
+            r#"{"req":3,"type":"forget_all_devices"}"#,
+        ] {
+            let reply = handle(&shared, other, &results, &mut holding, false).unwrap();
+            assert!(reply.contains("only be changed on the computer itself"), "{reply}");
+        }
+        assert_eq!(pairing.devices().len(), 1, "nothing was forgotten from a remote");
+        // From this computer it applies at once, kept for this run only
+        // when there is no library to keep it in.
         let reply = handle(&shared, ask, &results, &mut holding, true).unwrap();
-        assert!(reply.contains("library"), "{reply}");
+        assert!(reply.contains(r#""ok":true"#), "{reply}");
+        assert!(*shared.lan.borrow());
+        let off = r#"{"req":4,"type":"set_remote","enabled":false}"#;
+        handle(&shared, off, &results, &mut holding, true).unwrap();
+        assert!(!*shared.lan.borrow() && !shared.remote.lock().unwrap().on);
     }
 
     #[test]

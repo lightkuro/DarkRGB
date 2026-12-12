@@ -31,6 +31,7 @@ import {
   type SongMap,
   type Track,
 } from "../engine";
+import { usePhone } from "./Phone";
 import { addSongs, localPosition, unblock, useBlocked, useVolume, volumePref } from "../musicPlayer";
 import { openMenu, SEPARATOR } from "./ContextMenu";
 import { Switch } from "./ui";
@@ -361,6 +362,7 @@ export function PlayerBody({ inLive = false }: { inLive?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
 
   const here = status?.remote ? status.remote.local : true;
+  const phone = usePhone();
   const current = tracks.find((t) => t.file === player?.current);
   const add = async (files: File[]) => {
     const songs = files.filter((f) => f.type.startsWith("audio/") || /\.(mp3|wav|ogg|oga|flac|m4a|aac|opus|webm)$/i.test(f.name));
@@ -443,11 +445,13 @@ export function PlayerBody({ inLive = false }: { inLive?: boolean }) {
             <Volume2 size={14} aria-hidden />
             <input
               type="range"
+              className="slider"
               min={0}
               max={1}
               step={0.01}
               aria-label="Volume"
               value={volume}
+              style={{ "--fill": `${volume * 100}%` } as React.CSSProperties}
               onChange={(e) => volumePref.set(Number(e.target.value))}
             />
           </label>
@@ -479,7 +483,9 @@ export function PlayerBody({ inLive = false }: { inLive?: boolean }) {
         <button type="button" className="button small" onClick={() => input.current?.click()}>
           <Plus size={13} /> Add songs
         </button>
-        <span className="hint">{busy > 0 ? `Adding ${busy}…` : "or drop them here. MP3, WAV, OGG, FLAC, M4A."}</span>
+        <span className="hint">
+          {busy > 0 ? `Adding ${busy}…` : phone ? "MP3, WAV, OGG, FLAC, M4A." : "or drop them here. MP3, WAV, OGG, FLAC, M4A."}
+        </span>
         <input
           ref={input}
           type="file"
@@ -567,8 +573,9 @@ export function PlayerBody({ inLive = false }: { inLive?: boolean }) {
       )}
       {tracks.length === 0 && (
         <p className="hint music-empty">
-          Add songs from this computer. darkRGB keeps a copy, plays them here, and reads each one whole, so the lights
-          get its exact beat instead of guessing it from the speakers.
+          {here
+            ? "Add songs from this computer. darkRGB keeps a copy, plays them here, and reads each one whole, so the lights get its exact beat instead of guessing it from the speakers."
+            : "Add songs from this device. darkRGB keeps a copy on the computer, plays them there, and reads each one whole, so the lights get its exact beat instead of guessing it from the speakers."}
         </p>
       )}
     </div>

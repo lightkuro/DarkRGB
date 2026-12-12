@@ -232,7 +232,7 @@ function SceneKindField({ scene }: { scene: Scene }) {
   );
 }
 
-function SceneMenu({
+export function SceneMenu({
   scene,
   left,
   close,

@@ -487,6 +487,11 @@ pub struct SceneSet {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Master {
     pub brightness: f32,
+    /// Dark, as outside the show's hours. Set by the engine for the lights
+    /// it renders, never saved: what darkens the lights by hand is Stop and
+    /// Output, which belong to this computer, not the show. A saved show
+    /// from before 0.16 that has it on is opened with it off.
+    #[serde(skip)]
     pub blackout: bool,
     /// What the brightness slider's 100% means, 0.05..1. A ceiling for
     /// power supplies and eyes that the slider cannot go past.
@@ -509,22 +514,20 @@ impl Default for Master {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Action {
     /// Switches to a scene.
-    Scene {
-        id: u32,
-    },
+    Scene { id: u32 },
     /// Switches an effect on or off.
-    Layer {
-        id: u32,
-    },
+    Layer { id: u32 },
     /// Switches a folder of effects on or off.
-    LayerGroup {
-        id: u32,
-    },
+    LayerGroup { id: u32 },
     /// Switches a group of lights on or off.
-    LightGroup {
-        id: u32,
-    },
-    Blackout,
+    LightGroup { id: u32 },
+    /// Stops the show: the effects stop and the lights go dark; pressed
+    /// again, it plays. Shows from before 0.16 call it "blackout".
+    #[serde(alias = "blackout")]
+    Stop,
+    /// Switches the lights' output off and on: off, the lights are sent
+    /// black while the show plays on in the preview.
+    Output,
     /// Tapped in time with the music, sets the tempo by hand.
     TapTempo,
     /// Fires a beat by hand, so effects that wait for one go off now.
@@ -535,22 +538,18 @@ pub enum Action {
     PrevScene,
     /// Switches to the next scene for one part of a song: the next calm
     /// one, the next big one.
-    NextOf {
-        mood: Mood,
-    },
+    NextOf { mood: Mood },
     /// Switches to the next scene of a kind the user made.
-    NextOfKind {
-        id: u32,
-    },
-    /// Stops the picture where it is.
-    Freeze,
+    NextOfKind { id: u32 },
+    /// Holds the picture where it is, on the lights and the preview;
+    /// pressed again, it plays on. Shows from before 0.16 call it "freeze".
+    #[serde(alias = "freeze")]
+    Pause,
     /// Says "this is beat one": bars are counted from the beat nearest
     /// the press.
     Downbeat,
     /// Gives everything that is playing the colours of a swatch.
-    Colours {
-        id: u32,
-    },
+    Colours { id: u32 },
 }
 
 impl Action {
@@ -561,8 +560,9 @@ impl Action {
             Action::Layer { .. }
                 | Action::LayerGroup { .. }
                 | Action::LightGroup { .. }
-                | Action::Blackout
-                | Action::Freeze
+                | Action::Stop
+                | Action::Pause
+                | Action::Output
                 | Action::Colours { .. }
         )
     }
@@ -1444,13 +1444,14 @@ impl Show {
             Action::LayerGroup { id } => folders.contains(&id),
             Action::LightGroup { id } => light_groups.iter().any(|g| g.id == id),
             Action::Colours { id } => swatches.iter().any(|s| s.id == id),
-            Action::Blackout
+            Action::Stop
+            | Action::Output
             | Action::TapTempo
             | Action::Hit
             | Action::NextScene
             | Action::PrevScene
             | Action::NextOf { .. }
-            | Action::Freeze
+            | Action::Pause
             | Action::Downbeat => true,
             Action::NextOfKind { id } => kinds.contains(&id),
         });
@@ -2505,14 +2506,14 @@ mod tests {
         let mut show = Show::default();
         let layer = show.layers[0].id;
         let pad = show.bind("KeyA", "A", Action::Layer { id: layer }, KeyMode::Toggle);
-        show.bind("KeyA", "A", Action::Blackout, KeyMode::Hold);
+        show.bind("KeyA", "A", Action::Stop, KeyMode::Hold);
         assert_eq!(show.bindings.len(), 2);
         assert_eq!(show.bindings[0].key, None, "the key moved to blackout; the pad stayed");
         assert_eq!(show.bindings[0].label, "");
-        let blackout = show.bind("KeyB", "B", Action::Blackout, KeyMode::Toggle);
+        let blackout = show.bind("KeyB", "B", Action::Stop, KeyMode::Toggle);
         assert_eq!(show.bindings.len(), 2, "blackout kept its one pad");
         assert_eq!(show.bindings[1].key.as_deref(), Some("KeyB"));
-        assert_eq!(show.binding_for(Action::Blackout).unwrap().mode, KeyMode::Toggle);
+        assert_eq!(show.binding_for(Action::Stop).unwrap().mode, KeyMode::Toggle);
         // A pad that gets a key again keeps its id and its place.
         assert_eq!(show.bind("KeyC", "C", Action::Layer { id: layer }, KeyMode::Hold), pad);
         assert_eq!(show.bindings.iter().map(|b| b.id).collect::<Vec<_>>(), [pad, blackout]);
@@ -2533,8 +2534,8 @@ mod tests {
         // An effect can be fired and held; a scene held but not fired; a tap neither.
         assert_eq!(Action::Scene { id: scene }.allowed(KeyMode::Hold), KeyMode::Hold);
         assert_eq!(Action::Scene { id: scene }.allowed(KeyMode::Fire), KeyMode::Toggle);
-        assert_eq!(Action::Blackout.allowed(KeyMode::Fire), KeyMode::Toggle);
-        assert_eq!(Action::Freeze.allowed(KeyMode::Hold), KeyMode::Hold);
+        assert_eq!(Action::Stop.allowed(KeyMode::Fire), KeyMode::Toggle);
+        assert_eq!(Action::Pause.allowed(KeyMode::Hold), KeyMode::Hold);
         assert_eq!(Action::TapTempo.allowed(KeyMode::Hold), KeyMode::Toggle);
         assert_eq!(Action::NextScene.allowed(KeyMode::Hold), KeyMode::Toggle);
         show.add_pad(None, "", Action::NextScene, KeyMode::Fire);
@@ -2600,7 +2601,7 @@ mod tests {
         let first = show.save_scene("one");
         let key_of = |show: &Show, id| show.binding_for(Action::Scene { id }).unwrap().key.clone().unwrap();
         assert_eq!(key_of(&show, first), "Digit1");
-        show.bind("Digit2", "2", Action::Blackout, KeyMode::Toggle);
+        show.bind("Digit2", "2", Action::Stop, KeyMode::Toggle);
         let second = show.save_scene("two");
         assert_eq!(key_of(&show, second), "Digit3");
         for n in 0..10 {
@@ -2855,5 +2856,23 @@ mod tests {
         // The same time for both is never on, which is at least not a surprise.
         hours.off = hours.on;
         assert!(!hours.lit_at(at(18, 0)) && !hours.lit_at(at(6, 0)));
+    }
+
+    #[test]
+    fn blackout_and_freeze_pads_from_older_shows_open_as_stop_and_pause() {
+        let old: Action = serde_json::from_str(r#"{"type":"blackout"}"#).unwrap();
+        assert_eq!(old, Action::Stop);
+        let old: Action = serde_json::from_str(r#"{"type":"freeze"}"#).unwrap();
+        assert_eq!(old, Action::Pause);
+        assert_eq!(serde_json::to_string(&Action::Stop).unwrap(), r#"{"type":"stop"}"#);
+        assert_eq!(serde_json::to_string(&Action::Output).unwrap(), r#"{"type":"output"}"#);
+        // A show saved dark by an older version opens lit, and is never saved dark.
+        let master: Master = serde_json::from_str(r#"{"brightness":0.8,"blackout":true,"limit":1.0}"#).unwrap();
+        assert!(!master.blackout);
+        let dark = Master {
+            blackout: true,
+            ..Master::default()
+        };
+        assert!(!serde_json::to_string(&dark).unwrap().contains("blackout"));
     }
 }

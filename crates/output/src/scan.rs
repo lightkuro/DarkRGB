@@ -32,6 +32,24 @@ pub fn is_private(ip: Ipv4Addr) -> bool {
 }
 
 /// The local networks this computer is on, home-style networks first.
+/// All of this computer's IPv4 addresses on local networks (private and
+/// link-local ranges), in no particular order.
+pub fn local_addresses() -> Vec<Ipv4Addr> {
+    let Ok(interfaces) = if_addrs::get_if_addrs() else {
+        return Vec::new();
+    };
+    let mut found: Vec<Ipv4Addr> = interfaces
+        .into_iter()
+        .filter_map(|i| match i.addr {
+            if_addrs::IfAddr::V4(v4) if is_private(v4.ip) => Some(v4.ip),
+            _ => None,
+        })
+        .collect();
+    found.sort();
+    found.dedup();
+    found
+}
+
 pub fn local_networks() -> Vec<LocalNetwork> {
     let Ok(interfaces) = if_addrs::get_if_addrs() else {
         return Vec::new();

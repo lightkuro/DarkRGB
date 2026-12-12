@@ -255,8 +255,13 @@ impl Library {
         self.dir.join("remote.txt")
     }
 
-    /// Whether the user has asked for other devices on the network to be
-    /// let in (with the pairing code) when the program starts.
+    /// Where the devices that have given the pairing code are remembered.
+    pub fn devices_file(&self) -> PathBuf {
+        self.dir.join("devices.json")
+    }
+
+    /// Whether the user has let other devices on the network in (with the
+    /// pairing code), so they are let in again when the program starts.
     pub fn remote_wanted(&self) -> bool {
         std::fs::read_to_string(self.remote_file()).is_ok_and(|text| text.trim() == "on")
     }

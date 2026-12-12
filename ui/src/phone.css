@@ -1,0 +1,1240 @@
+/* darkRGB on a phone. Loaded after styles.css, and everything here hangs
+   off .app.phone (set by App.tsx for windows 600px wide or less, and
+   phones on their side), so it wins over the desktop rules without
+   fighting them. Calm and dark: one accent for what is on, red for what
+   is stopped or wrong, large targets, continuous ("G2") corners where
+   the browser draws them. */
+
+body:has(.app.phone) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.app.phone {
+  --r-ctl: 10px;
+  --r-card: 13px;
+  --r-sheet: 18px;
+  --hair: rgba(255, 255, 255, 0.07);
+  --group: #14171e;
+  --group-2: #1b1f28;
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 1.4;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Continuous corners: the curve eases into the straight edge instead of
+   meeting it at a point. A squircle looks smaller than a circular corner
+   of the same radius, so the radii grow with it. */
+@supports (corner-shape: squircle) {
+  .app.phone {
+    --r-ctl: 14px;
+    --r-card: 20px;
+    --r-sheet: 30px;
+  }
+
+  .app.phone
+    :is(
+      .phone-icon,
+      .transport-buttons,
+      .now-scene,
+      .now-next,
+      .list-group,
+      .scene-tile,
+      .undo-button,
+      .sheet,
+      .pad,
+      .button,
+      .tool,
+      .tool-group,
+      .segmented,
+      .segmented button,
+      .stage-banner,
+      .callout,
+      .layer,
+      .folder,
+      .device-row,
+      .scene-head,
+      .dialog,
+      .context-menu,
+      .scene-menu,
+      .popover,
+      .stage-empty,
+      .kind-card,
+      .pad-popover,
+      .phone-music,
+      .sound-row,
+      input[type="text"],
+      input[type="search"],
+      select
+    ) {
+    corner-shape: squircle;
+  }
+}
+
+/* No text smaller than iOS will zoom into when it is focused. */
+.app.phone :is(input, select, textarea) {
+  font-size: 16px;
+}
+
+.app.phone :is(button, .pad, .chip, .tool) {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+/* Keys belong to a keyboard. */
+.app.phone .keycap,
+.app.phone .keyboard-key {
+  display: none !important;
+}
+
+/* ----------------------------------------------------------- header */
+
+.phone-head {
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: calc(52px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) max(10px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
+  background: var(--panel);
+  border-bottom: 1px solid var(--hair);
+}
+
+.phone-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: none;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-align: left;
+}
+
+.phone-title svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.phone-title-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.phone-title:active {
+  background: var(--raised);
+}
+
+.phone-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: none;
+  color: var(--text);
+}
+
+.phone-icon:active {
+  background: var(--raised);
+}
+
+/* Something needs a look (the sound has failed): a dot on More. */
+.phone-icon.badged {
+  position: relative;
+}
+
+.phone-icon.badged::after {
+  content: "";
+  position: absolute;
+  top: 9px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 2px var(--panel);
+}
+
+/* Play or pause, stop, and the lights' output: one group of three. */
+.phone-head .transport-buttons {
+  height: 40px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: var(--raised);
+  box-shadow: inset 0 0 0 1px var(--hair);
+}
+
+.phone-head .transport-buttons > button {
+  min-width: 42px;
+  justify-content: center;
+  padding: 0 8px;
+}
+
+.phone-head .transport-buttons > button + button {
+  border-left-color: var(--hair);
+}
+
+.phone-head .transport-label {
+  display: none;
+}
+
+/* ------------------------------------------------------------- page */
+
+.phone-page {
+  grid-row: 3;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.phone-page > * {
+  flex-shrink: 0;
+}
+
+.app.phone .notice {
+  grid-row: 2;
+}
+
+/* The stage, as a picture at the top of the page. */
+.app.phone .stage {
+  order: 0;
+  height: clamp(150px, 27dvh, 230px);
+  min-height: 0;
+  border-bottom: 1px solid var(--hair);
+}
+
+.app.phone .lights-page .stage {
+  height: clamp(220px, 42dvh, 380px);
+}
+
+/* A still stage scrolls the page like anything else. */
+.app.phone .stage.still {
+  touch-action: pan-y;
+  cursor: default;
+}
+
+.app.phone .stage.still .stage-overlay {
+  pointer-events: none;
+}
+
+.app.phone .stage-foot {
+  left: 10px;
+  right: 10px;
+  bottom: 10px;
+}
+
+.app.phone .stage-tools .tool {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--r-ctl);
+  background: rgba(23, 26, 34, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+.app.phone .tool.arrange.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: none;
+}
+
+.app.phone .stage-stats {
+  font-size: 11px;
+}
+
+.app.phone .stage-count {
+  display: none;
+}
+
+/* The tempo heard, above the pads; the beat tools are a tap away. */
+.sound-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  margin: 12px 16px 0;
+  padding: 0 12px 0 14px;
+  border: 0;
+  border-radius: var(--r-card);
+  background: var(--group);
+  color: var(--text);
+  font-size: 15px;
+  text-align: left;
+}
+
+.sound-row:active {
+  background: var(--group-2);
+}
+
+.sound-row .now-dot {
+  margin: 0 2px;
+}
+
+.sound-row-tempo {
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+}
+
+.sound-row-source {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 14px;
+  text-align: right;
+}
+
+.sound-row.failed,
+.sound-row.failed .sound-row-source {
+  color: var(--danger);
+}
+
+.app.phone .pads-bar .beat-bar {
+  display: none;
+}
+
+.app.phone .music-listen > span {
+  display: grid;
+  gap: 2px;
+  font-size: 15px;
+}
+
+.app.phone .stage-banner {
+  top: 10px;
+  max-width: calc(100% - 20px);
+  font-size: 13px;
+}
+
+/* A show with no lights yet: the questions take the page, not a box. */
+.app.phone .stage:has(.stage-empty) {
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+  background: var(--bg);
+  border: 0;
+}
+
+.app.phone .stage:has(.stage-empty) :is(.stage-canvas, .stage-overlay, .stage-foot) {
+  display: none;
+}
+
+.app.phone .stage-empty {
+  position: static;
+  transform: none;
+  width: auto;
+  max-height: none;
+  margin: 12px;
+  padding: 20px 16px;
+  border-radius: var(--r-card);
+  background: var(--group);
+  box-shadow: none;
+}
+
+.app.phone .stage-empty h1 {
+  font-size: 20px;
+  letter-spacing: -0.01em;
+}
+
+.app.phone .kind-cards {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Panels are pages here: no frame, a little more air. */
+.app.phone .panel {
+  overflow: visible;
+  padding: 14px 16px 24px;
+  gap: 12px;
+  border: 0 !important;
+  background: var(--bg);
+}
+
+.app.phone :is(.panel-head h2, .pad-group h2, .section-title) {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted);
+}
+
+/* The full layout switch lives in More on a phone. */
+.app.phone .advanced-toggle {
+  display: none;
+}
+
+/* ------------------------------------------------- controls, by finger */
+
+.app.phone .icon-button {
+  min-width: 40px;
+  height: 40px;
+  border-radius: var(--r-ctl);
+}
+
+.app.phone .button {
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: var(--r-ctl);
+  font-size: 15px;
+}
+
+.app.phone .button.small {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+.app.phone .text-button {
+  min-height: 36px;
+  font-size: 14px;
+}
+
+.app.phone .chip {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+
+.app.phone .segmented {
+  padding: 3px;
+  border-radius: var(--r-ctl);
+}
+
+.app.phone .segmented button {
+  min-height: 34px;
+  border-radius: calc(var(--r-ctl) - 3px);
+  font-size: 14px;
+}
+
+.app.phone .switch {
+  width: 51px;
+  height: 31px;
+  border-radius: 16px;
+}
+
+.app.phone .switch span {
+  width: 27px;
+  height: 27px;
+}
+
+.app.phone .switch.on span {
+  transform: translateX(20px);
+}
+
+.app.phone .slider {
+  height: 36px;
+}
+
+.app.phone .slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+}
+
+.app.phone .slider::-webkit-slider-thumb {
+  width: 26px;
+  height: 26px;
+  margin-top: -10px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), 0 0 0 0.5px rgba(0, 0, 0, 0.2);
+}
+
+.app.phone .slider::-moz-range-track,
+.app.phone .slider::-moz-range-progress {
+  height: 6px;
+  border-radius: 3px;
+}
+
+.app.phone .slider::-moz-range-thumb {
+  width: 26px;
+  height: 26px;
+}
+
+.app.phone :is(input[type="text"], input[type="search"], select) {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--r-ctl);
+}
+
+.app.phone .field-head {
+  font-size: 13px;
+}
+
+.app.phone .field.inline {
+  min-height: 44px;
+}
+
+.app.phone .hint {
+  font-size: 13px;
+}
+
+/* ------------------------------------------------------------ now bar */
+
+.phone-now {
+  grid-row: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 60px;
+  padding: 8px max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left));
+  background: var(--panel);
+  border-top: 1px solid var(--hair);
+}
+
+.now-scene {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: var(--raised);
+  color: var(--text);
+  text-align: left;
+}
+
+.now-scene:active {
+  background: var(--raised-2);
+}
+
+.now-dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.now-dot.quiet {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--faint);
+}
+
+.now-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  line-height: 1.15;
+}
+
+.now-label {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.now-text strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  font-weight: 620;
+}
+
+.now-chevron {
+  flex: none;
+  color: var(--faint);
+}
+
+.now-bright {
+  flex: 0 1 132px;
+  min-width: 96px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.now-bright svg {
+  flex: none;
+}
+
+.now-next {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: var(--raised);
+  color: var(--text);
+}
+
+.now-next:active:not(:disabled) {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* ------------------------------------------------------------ tab bar */
+
+.phone-tabs {
+  grid-row: 5;
+  display: flex;
+  padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
+  background: var(--panel);
+  border-top: 1px solid var(--hair);
+}
+
+.phone-tabs button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 54px;
+  border: 0;
+  background: none;
+  color: var(--faint);
+  font-size: 10.5px;
+  font-weight: 550;
+  letter-spacing: 0.01em;
+}
+
+.phone-tabs button svg {
+  stroke-width: 1.8;
+}
+
+.phone-tabs button.selected {
+  color: var(--accent);
+}
+
+/* -------------------------------------------------------------- sheets */
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(0, 0, 0, 0.5);
+  animation: sheet-dim 0.18s ease-out;
+}
+
+.sheet {
+  width: 100%;
+  max-height: calc(100dvh - 40px - env(safe-area-inset-top));
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  background: var(--panel);
+  box-shadow: 0 -1px 0 var(--hair), 0 -18px 50px rgba(0, 0, 0, 0.5);
+  outline: none;
+  animation: sheet-up 0.24s cubic-bezier(0.2, 0.9, 0.25, 1);
+  transition: transform 0.2s ease-out;
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes sheet-dim {
+  from {
+    background: rgba(0, 0, 0, 0);
+  }
+}
+
+.sheet-head {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 8px 8px 20px;
+  touch-action: none;
+}
+
+.sheet-grabber {
+  position: absolute;
+  top: 7px;
+  left: 50%;
+  width: 36px;
+  height: 5px;
+  margin-left: -18px;
+  border-radius: 3px;
+  background: var(--line-strong);
+}
+
+.sheet-head h2 {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.sheet-done {
+  min-width: 64px;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--r-ctl);
+  background: none;
+  color: var(--accent);
+  font-size: 16px;
+  font-weight: 620;
+}
+
+.sheet-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 6px 16px calc(20px + env(safe-area-inset-bottom));
+}
+
+.sheet-note {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.sheet-form {
+  display: grid;
+  gap: 16px;
+}
+
+.sheet-version {
+  justify-self: center;
+  padding: 6px 12px;
+  border: 0;
+  background: none;
+  color: var(--faint);
+  font-size: 13px;
+}
+
+/* Grouped lists, as in a phone's own settings. */
+.list-group > * {
+  position: relative;
+}
+
+.sheet-body > * {
+  flex-shrink: 0;
+}
+
+.list-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border-radius: var(--r-card);
+  background: var(--group);
+  overflow: hidden;
+}
+
+.list-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+  padding: 6px 14px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 15px;
+  text-align: left;
+}
+
+button.list-row:active {
+  background: var(--group-2);
+}
+
+.list-row + .list-row::before,
+.list-group > * + *::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50px;
+  right: 0;
+  height: 1px;
+  background: var(--hair);
+}
+
+.list-row.layout-row::before,
+.list-group > .layout-row::before {
+  left: 14px;
+}
+
+.list-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  color: var(--muted);
+}
+
+.list-label {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+}
+
+.list-sub {
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+
+.list-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--muted);
+}
+
+.list-chevron {
+  flex: none;
+  color: var(--faint);
+}
+
+.list-row.danger .list-icon,
+.list-row.danger .list-value {
+  color: var(--danger);
+}
+
+.list-row.accent,
+.list-row.accent .list-icon {
+  color: var(--accent);
+}
+
+.list-select {
+  flex: 0 1 auto;
+  text-overflow: ellipsis;
+  width: auto !important;
+  max-width: 55%;
+  min-height: 36px !important;
+  border: 0 !important;
+  background: var(--group-2) !important;
+}
+
+.list-group .name-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+}
+
+.layout-row .segmented {
+  flex: none;
+  width: 156px;
+}
+
+.undo-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.undo-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 50px;
+  border: 0;
+  border-radius: var(--r-card);
+  background: var(--group);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 550;
+}
+
+.undo-button:active:not(:disabled) {
+  background: var(--group-2);
+}
+
+/* The scenes: two to a row, the one playing lit. */
+.scene-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.scene-tile {
+  display: flex;
+  min-height: 60px;
+  border-radius: var(--r-card);
+  background: var(--group);
+  box-shadow: inset 0 0 0 1px var(--hair);
+  overflow: hidden;
+}
+
+.scene-tile.current {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+
+.scene-tile.waiting {
+  animation: waiting-tile 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes waiting-tile {
+  to {
+    box-shadow: inset 0 0 0 1.5px var(--teal);
+  }
+}
+
+.scene-tile-play {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 4px 8px 14px;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.scene-tile.current .scene-tile-play {
+  color: var(--accent);
+}
+
+.scene-tile-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.25;
+}
+
+.scene-tile-play svg {
+  flex: none;
+}
+
+.scene-tile-more {
+  flex: none;
+  width: 40px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+
+/* A scene's own options, over the sheet. */
+.app.phone .scene-menu {
+  position: fixed;
+  left: 0 !important;
+  right: 0;
+  bottom: 0;
+  z-index: 70;
+  width: auto;
+  max-height: 80dvh;
+  overflow-y: auto;
+  padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45);
+}
+
+/* Menus a long press opens: an action sheet along the bottom. */
+.app.phone .context-menu {
+  left: 8px !important;
+  right: 8px;
+  top: auto !important;
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  padding: 6px;
+  border-radius: var(--r-sheet);
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45);
+  animation: sheet-up 0.2s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.app.phone .context-menu button {
+  min-height: 50px;
+  padding: 0 14px;
+  border-radius: var(--r-ctl);
+  font-size: 16px;
+}
+
+.app.phone .context-title {
+  padding: 8px 14px 6px;
+  font-size: 13px;
+}
+
+/* Other popovers sit across the bottom too, so none opens off the screen. */
+.app.phone .popover:not(.scene-menu) {
+  position: fixed;
+  left: 8px !important;
+  right: 8px !important;
+  top: auto !important;
+  bottom: calc(8px + env(safe-area-inset-bottom)) !important;
+  z-index: 65;
+  width: auto !important;
+  max-width: none;
+  max-height: 75dvh;
+  overflow-y: auto;
+  transform: none !important;
+  border-radius: var(--r-sheet);
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45);
+}
+
+/* ---------------------------------------------------------- Live page */
+
+.app.phone .pads {
+  max-height: none;
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 22px;
+  padding: 12px 16px 28px;
+  border: 0;
+  background: var(--bg);
+}
+
+.app.phone .pad-group {
+  flex: none;
+}
+
+/* What is played most comes first; the music has its own tab. */
+.app.phone .pads-bar {
+  order: 0;
+}
+
+.app.phone .pad-group[data-panel="scenes"] {
+  order: 1;
+}
+
+.app.phone .pad-group[data-panel="next"] {
+  order: 2;
+}
+
+.app.phone .pad-group[data-panel="pads"] {
+  order: 3;
+}
+
+.app.phone .pad-group[data-panel="show"] {
+  order: 4;
+}
+
+.app.phone .pad-group[data-panel="faders"] {
+  order: 5;
+}
+
+.app.phone .pad-group[data-panel="song"] {
+  order: 6;
+}
+
+.app.phone .pad-group[data-panel="music"] {
+  display: none;
+}
+
+.app.phone .add-panels {
+  order: 7;
+}
+
+.app.phone .pad-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.app.phone .pad {
+  min-height: 84px;
+  padding: 12px 12px 10px;
+  border-radius: var(--r-card);
+  border-color: var(--hair);
+  background: var(--group);
+}
+
+.app.phone .pad-name {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  font-size: 15px;
+  line-height: 1.25;
+}
+
+.app.phone .pad-note {
+  font-size: 12px;
+}
+
+.app.phone .pad.on {
+  border-color: var(--accent);
+}
+
+.app.phone .live-faders {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app.phone .pad-popover {
+  position: fixed !important;
+  left: 0 !important;
+  right: 0;
+  top: auto !important;
+  bottom: 0;
+  z-index: 65;
+  width: auto;
+  max-height: 80dvh;
+  overflow-y: auto;
+  padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.45);
+}
+
+/* --------------------------------------------------------- Music page */
+
+.phone-music {
+  margin: 12px;
+  padding: 16px;
+  border-radius: var(--r-card);
+  background: var(--group);
+}
+
+/* --------------------------------------------------------- Timeline */
+
+.app.phone .timeline {
+  max-height: none;
+  overflow: auto;
+}
+
+.app.phone .timeline-body {
+  grid-template-columns: 96px minmax(0, 1fr);
+}
+
+/* ------------------------------------------- dialogs: the whole screen */
+
+.app.phone .dialog-backdrop {
+  padding: 0;
+  z-index: 50;
+}
+
+.app.phone .dialog.settings,
+.app.phone .dialog.library,
+.app.phone .dialog.scene-manager,
+.app.phone .dialog.shape-editor {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Help keeps its topics in a row above the page, as Settings does. */
+.app.phone .dialog.settings.help {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.app.phone .dialog.settings.help .settings-nav {
+  flex-wrap: nowrap;
+}
+
+.app.phone .dialog.settings.help .picker-search {
+  flex: 0 0 150px;
+  width: 150px;
+}
+
+.app.phone .settings-nav {
+  gap: 4px;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+}
+
+.app.phone .settings-nav button {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: var(--r-ctl);
+  font-size: 14px;
+}
+
+.app.phone .settings-head {
+  min-height: 56px;
+}
+
+.app.phone .settings-head h2 {
+  font-size: 20px;
+}
+
+.app.phone .settings-head .icon-button {
+  width: 44px;
+  height: 44px;
+}
+
+.app.phone .toasts {
+  bottom: calc(132px + env(safe-area-inset-bottom));
+  left: 12px;
+  right: 12px;
+  width: auto;
+  transform: none;
+}
+
+.app.phone .offline,
+.app.phone .pair {
+  padding: 24px;
+}
+
+/* ------------------------------------------- a phone on its side */
+
+@media (max-height: 500px) {
+  .phone-head {
+    min-height: calc(46px + env(safe-area-inset-top));
+  }
+
+  .phone-now {
+    min-height: 52px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  .now-bright {
+    flex-basis: 240px;
+  }
+
+  .phone-tabs button {
+    flex-direction: row;
+    gap: 8px;
+    height: 44px;
+    font-size: 13px;
+  }
+
+  .phone-tabs button svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .app.phone .stage {
+    height: clamp(130px, 40dvh, 200px);
+  }
+
+  .app.phone .pad-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+}

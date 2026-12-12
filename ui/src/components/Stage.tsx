@@ -20,6 +20,8 @@ import {
   EyeOff,
   LayoutList,
   Trash2,
+  Check,
+  Move,
 } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -101,12 +103,13 @@ function bounds(fixtures: Fixture[]): [number, number, number, number] {
   return [minX, minY, maxX, maxY];
 }
 
-function fitView(fixtures: Fixture[], width: number, height: number): View {
+function fitView(fixtures: Fixture[], width: number, height: number, tight = false): View {
   if (fixtures.length === 0 || width === 0 || height === 0) return { cx: 0, cy: 0, scale: 300 };
   const [minX, minY, maxX, maxY] = bounds(fixtures);
-  const pad = 56;
+  // A small stage on a phone gives the lights all the room it can.
+  const pad = tight ? 14 : 56;
   // More room below, where the stage's buttons lie over the picture.
-  const below = Math.min(104, height / 4);
+  const below = tight ? 34 : Math.min(104, height / 4);
   const fit = Math.min(
     (width - pad * 2) / Math.max(maxX - minX, 0.05),
     (height - pad - below) / Math.max(maxY - minY, 0.05),
@@ -136,8 +139,15 @@ function tidy(angle: number): number {
   return Math.abs(angle - near) < 4 ? near : angle;
 }
 
-export function Stage() {
+/**
+ * The stage. On a phone it is a picture to look at ("view"), or one whose
+ * lights can be arranged after choosing Arrange ("arrange"), so a finger
+ * that scrolls the page never moves a light by accident.
+ */
+export function Stage({ phone }: { phone?: "view" | "arrange" } = {}) {
   const mode = useView();
+  const [arranging, setArranging] = useState(false);
+  const movable = phone === undefined || (phone === "arrange" && arranging);
   const show = useShow();
   const status = useStatus();
   const picked = useSelection();
@@ -195,7 +205,7 @@ export function Stage() {
   // Refit when fixtures are added or removed, or the stage is resized.
   const fixtureKey = fixtures.map((f) => f.id).join(",");
   useEffect(() => {
-    if (!userView.current) setView(fitView(fixturesRef.current, size.width, size.height));
+    if (!userView.current) setView(fitView(fixturesRef.current, size.width, size.height, phone !== undefined));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fixtureKey, size.width, size.height]);
 
@@ -423,13 +433,13 @@ export function Stage() {
 
   return (
     <section
-      className={`stage ${boxTool ? "boxing" : ""}`}
+      className={`stage ${boxTool ? "boxing" : ""} ${liveState.run === "stopped" ? "stopped" : ""} ${movable ? "" : "still"}`}
       ref={wrapRef}
       tabIndex={0}
-      aria-label="Stage. Drag lights to arrange them. Shift and drag to pick several."
-      onKeyDown={onKey}
+      aria-label={movable ? "Stage. Drag lights to arrange them. Shift and drag to pick several." : "Stage: the lights as they are now"}
+      onKeyDown={movable ? onKey : undefined}
       onPointerDown={(e) => {
-        if (e.button !== 0) return;
+        if (e.button !== 0 || !movable) return;
         if (e.shiftKey || boxTool) {
           begin(e, { kind: "box", startX: e.clientX, startY: e.clientY, base: e.shiftKey ? selection.get() : [] });
           if (!e.shiftKey) selection.set([]);
@@ -593,15 +603,13 @@ export function Stage() {
         </div>
       )}
 
-      {show?.master.blackout && fixtures.length > 0 && (
-        <p className="stage-banner">Blackout is on. The lights are off.</p>
-      )}
-      {show && liveState.asleep && !show.master.blackout && fixtures.length > 0 && (
+      {show && fixtures.length > 0 && <RunBanner />}
+      {show && liveState.asleep && liveState.run !== "stopped" && fixtures.length > 0 && (
         <p className="stage-banner quiet">
           Off by the show's hours. The lights come on at {clock(show.schedule.on)}.
         </p>
       )}
-      {show && liveState.idle && !liveState.asleep && !show.master.blackout && fixtures.length > 0 && (
+      {show && liveState.idle && !liveState.asleep && liveState.run === "playing" && fixtures.length > 0 && (
         <p className="stage-banner quiet">
           No music. Showing {show.scenes.find((s) => s.id === show.live.idle.scene)?.name ?? "the waiting scene"}{" "}
           until it starts again.
@@ -612,7 +620,21 @@ export function Stage() {
           numbers move up a line; nothing covers anything else. */}
       <div className="stage-foot">
         <div className="stage-tools" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-          {mode === "edit" && (
+          {phone === "arrange" && fixtures.length > 0 && (
+            <button
+              type="button"
+              className={`tool arrange ${arranging ? "active" : ""}`}
+              aria-pressed={arranging}
+              title="Drag the lights to where they are in the room, turn and size them"
+              onClick={() => {
+                setArranging(!arranging);
+                if (arranging) selection.set([]);
+              }}
+            >
+              {arranging ? <Check size={15} /> : <Move size={15} />} {arranging ? "Done" : "Arrange"}
+            </button>
+          )}
+          {mode === "edit" && phone !== "view" && !(phone === "arrange" && arranging) && (
             <button
               type="button"
               className="tool"
@@ -622,7 +644,7 @@ export function Stage() {
               <LayoutList size={15} /> Light by light
             </button>
           )}
-          {chosen.length > 0 && (
+          {movable && chosen.length > 0 && (
             <div className="tool-group">
               <span className="tool-label">{single ? single.name : `${chosen.length} lights`}</span>
               <button type="button" className="tool" title="Turn a quarter turn" onClick={turnQuarter}>
@@ -663,7 +685,7 @@ export function Stage() {
               )}
             </div>
           )}
-          {full && fixtures.length > 1 && (
+          {full && movable && fixtures.length > 1 && (
             <button
               type="button"
               className={`tool ${boxTool ? "active" : ""}`}
@@ -674,14 +696,14 @@ export function Stage() {
               <BoxSelect size={15} /> Select
             </button>
           )}
-          {fixtures.length > 0 && (
+          {fixtures.length > 0 && phone !== "view" && (
             <button
               type="button"
               className="tool"
               title="Show all lights"
               onClick={() => {
                 userView.current = false;
-                setView(fitView(shown, size.width, size.height));
+                setView(fitView(shown, size.width, size.height, phone !== undefined));
               }}
             >
               <Maximize size={15} /> Fit
@@ -719,11 +741,62 @@ export function Stage() {
                 <EyeOff size={12} /> Preview only: the lights play something else
               </span>
             )}
-            {pixels.toLocaleString()} LEDs
-            {status ? ` · ${Math.round(status.render.fps)} frames per second` : ""}
+            <span className="stage-count">
+              {pixels.toLocaleString()} LEDs
+              {status ? ` · ${Math.round(status.render.fps)} frames per second` : ""}
+            </span>
           </p>
         )}
       </div>
     </section>
   );
 }
+
+/** Says over the preview when the lights are not showing what it shows:
+ * stopped, paused, the output off, or every light disconnected. */
+function RunBanner() {
+  const live = useLive();
+  const play = () => engine.send({ type: "set_run", run: "playing" });
+  if (live.disconnected) {
+    return (
+      <p className="stage-banner quiet">
+        Disconnected: darkRGB sends nothing, and the lights show their own.{" "}
+        <button type="button" className="link-button" onClick={() => engine.send({ type: "set_run", connected: true })}>
+          Connect
+        </button>
+      </p>
+    );
+  }
+  if (live.run === "stopped") {
+    return (
+      <p className="stage-banner quiet">
+        Stopped. The lights are dark.{" "}
+        <button type="button" className="link-button" onClick={play}>
+          Play
+        </button>
+      </p>
+    );
+  }
+  if (!live.output) {
+    return (
+      <p className="stage-banner quiet">
+        Output off: the lights are dark while the preview plays.{" "}
+        <button type="button" className="link-button" onClick={() => engine.send({ type: "set_run", output: true })}>
+          Turn on
+        </button>
+      </p>
+    );
+  }
+  if (live.run === "paused") {
+    return (
+      <p className="stage-banner quiet">
+        Paused.{" "}
+        <button type="button" className="link-button" onClick={play}>
+          Play on
+        </button>
+      </p>
+    );
+  }
+  return null;
+}
+

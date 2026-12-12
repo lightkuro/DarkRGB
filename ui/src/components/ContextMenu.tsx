@@ -13,6 +13,11 @@ export interface MenuItem {
   disabled?: boolean;
 }
 
+/** On a touch screen a menu opens by holding a finger on the thing, not by a right click. */
+export const TOUCH = typeof window !== "undefined" && Boolean(window.matchMedia?.("(hover: none)").matches);
+/** "Right-click" or "Hold", for hints that say how to open a menu. */
+export const MENU_GESTURE = TOUCH ? "Hold" : "Right-click";
+
 /** A line between groups of items. */
 export const SEPARATOR = "-" as const;
 
@@ -51,7 +56,74 @@ export function closeMenu(): void {
   menu.set(null);
 }
 
+/**
+ * A finger held still on something opens its menu, as a right click does.
+ * Android sends the browser's own event for this; iPhones and iPads send
+ * none, so one is made here. Pads are left alone: holding one is playing it.
+ */
+function useLongPress(): void {
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let start: { x: number; y: number; target: Element } | null = null;
+    let fired = false;
+    let native = false;
+    const cancel = () => {
+      clearTimeout(timer);
+      start = null;
+    };
+    const down = (e: PointerEvent) => {
+      cancel();
+      if (e.pointerType !== "touch" || !(e.target instanceof Element)) return;
+      if (e.target.closest(".pad, .stage, input, textarea, select, [contenteditable]")) return;
+      start = { x: e.clientX, y: e.clientY, target: e.target };
+      native = false;
+      timer = setTimeout(() => {
+        if (!start || native) return;
+        const { x, y, target } = start;
+        start = null;
+        fired = true;
+        target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+      }, 550);
+    };
+    const move = (e: PointerEvent) => {
+      if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) cancel();
+    };
+    const onNative = (e: Event) => {
+      if (e.isTrusted) native = true;
+    };
+    // The tap that ends a long press is not also a click.
+    const click = (e: MouseEvent) => {
+      if (!fired) return;
+      fired = false;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const up = () => {
+      cancel();
+      if (fired) setTimeout(() => (fired = false), 400);
+    };
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointermove", move, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", cancel, true);
+    window.addEventListener("scroll", cancel, true);
+    window.addEventListener("contextmenu", onNative, true);
+    window.addEventListener("click", click, true);
+    return () => {
+      cancel();
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointermove", move, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", cancel, true);
+      window.removeEventListener("scroll", cancel, true);
+      window.removeEventListener("contextmenu", onNative, true);
+      window.removeEventListener("click", click, true);
+    };
+  }, []);
+}
+
 export function ContextMenuHost() {
+  useLongPress();
   const open = useSyncExternalStore(menu.subscribe, menu.get);
   const ref = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);

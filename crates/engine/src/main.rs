@@ -21,8 +21,9 @@ struct Cli {
     #[arg(long, default_value_t = DEFAULT_PORT)]
     port: u16,
 
-    /// Let other devices on the network open the UI (a phone as a remote).
-    /// Each has to give the six-digit code printed when the program starts.
+    /// Let other devices on the network open the UI (another computer, a
+    /// phone). Each has to give the six-digit code printed when the
+    /// program starts, once; it is remembered after that.
     #[arg(long)]
     lan: bool,
 
@@ -41,6 +42,11 @@ struct Cli {
     /// Extra origin allowed to connect, for the UI's development server.
     #[arg(long, hide = true, value_name = "ORIGIN")]
     dev_origin: Option<String>,
+
+    /// Listen for other devices on this address instead of this computer's
+    /// own local-network ones. For testing; may be given more than once.
+    #[arg(long = "lan-address", hide = true, value_name = "IP")]
+    lan_addresses: Vec<std::net::Ipv4Addr>,
 }
 
 #[derive(Subcommand)]
@@ -100,6 +106,7 @@ fn main() -> anyhow::Result<()> {
         port: cli.port,
         any_port_if_busy: false,
         lan: cli.lan,
+        lan_addresses: (!cli.lan_addresses.is_empty()).then_some(cli.lan_addresses),
         show: cli.show,
         no_save: cli.no_save,
         dev_origin: cli.dev_origin,

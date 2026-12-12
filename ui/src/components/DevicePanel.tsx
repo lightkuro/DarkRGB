@@ -1819,6 +1819,23 @@ export function DevicePanel() {
     <aside className="panel devices">
       <div className="panel-head">
         <h2>Lights</h2>
+        {show.devices.some((d) => d.kind !== "virtual") && (
+          <label
+            className={`connect-all ${live.disconnected ? "off" : ""}`}
+            title={
+              live.disconnected
+                ? "Disconnected: darkRGB sends nothing, so the lights show their own (WLED goes back to its own effect after a few seconds). Switch on to drive them again."
+                : "Connected: darkRGB drives the lights. Switch off to stop sending anything and leave them be."
+            }
+          >
+            <span>{live.disconnected ? "Disconnected" : "Connected"}</span>
+            <Switch
+              checked={!live.disconnected}
+              label="Connected to the lights"
+              onChange={(connected) => engine.send({ type: "set_run", connected })}
+            />
+          </label>
+        )}
         {show.devices.length > 1 && (
           <button
             type="button"

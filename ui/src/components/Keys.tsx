@@ -8,7 +8,7 @@ import { cancelPick, keyLabel, pickKey } from "../keys";
 
 /** Actions with something to flip. */
 export function isSwitch(action: Action): boolean {
-  return ["layer", "layer_group", "light_group", "blackout", "freeze", "colours"].includes(action.type);
+  return ["layer", "layer_group", "light_group", "stop", "pause", "output", "colours"].includes(action.type);
 }
 
 /** What a press can do for an action, with the words for each choice. */
@@ -122,7 +122,7 @@ export function KeyAssign({
 
   const hasKey = Boolean(binding?.key);
   return (
-    <div className="field key-assign">
+    <div className="field key-assign keyboard-key">
       <div className="key-assign-row">
         <span className="key-assign-label">{label}</span>
         {picking ? (

@@ -11,6 +11,7 @@ pub mod commands;
 pub mod diagnostics;
 #[cfg(test)]
 mod e2e_tests;
+pub mod lan;
 pub mod library;
 pub mod live;
 pub mod media;
@@ -48,9 +49,12 @@ pub struct Options {
     /// failing.
     pub any_port_if_busy: bool,
     /// Let other devices on the network open the UI, once they have given
-    /// the pairing code. Also on when the user has switched phone access
-    /// on in Settings.
+    /// the pairing code. Also on when the user has switched "Other
+    /// devices" on in Settings.
     pub lan: bool,
+    /// Listen for other devices on these addresses instead of this
+    /// computer's own local-network ones. For tests.
+    pub lan_addresses: Option<Vec<std::net::Ipv4Addr>>,
     /// Show file to load and save. `None` uses the default location.
     pub show: Option<PathBuf>,
     /// Keep the show in memory only.
@@ -65,6 +69,7 @@ impl Default for Options {
             port: DEFAULT_PORT,
             any_port_if_busy: false,
             lan: false,
+            lan_addresses: None,
             show: None,
             no_save: false,
             dev_origin: None,
@@ -128,8 +133,11 @@ impl Engine {
         if let (Some(library), Some(path)) = (&library, &save_path) {
             library.set_current(path);
         }
+        let devices_file = library.as_ref().map(library::Library::devices_file);
         let shared = Shared::with_library(show, save_path, notice, library);
         shared.load_movies();
+        // darkRGB starts stopped: nothing lights up until Play is pressed.
+        shared.live.lock().unwrap().run = live::Run::Stopped;
 
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
@@ -138,28 +146,25 @@ impl Engine {
             .context("could not start the async runtime")?;
 
         // Bind before anything else starts, so a taken port is reported
-        // without side effects.
-        // Phone access is asked for on the command line or in Settings.
-        // Without a pairing code there is none: it is never open to all.
+        // without side effects. This listener is for this computer only;
+        // other devices are listened for separately (`lan.rs`), while the
+        // switch in Settings, or `--lan`, lets them in. Never without a
+        // pairing code: it is never open to all.
         let wanted = shared.library.as_ref().is_some_and(|l| l.remote_wanted());
-        let pairing = if options.lan || wanted {
-            match pairing::Pairing::new() {
-                Ok(pairing) => Some(Arc::new(pairing)),
-                Err(e) => {
-                    log::error!("other devices cannot connect: {e}");
-                    None
-                }
+        let pairing = match pairing::Pairing::new(devices_file) {
+            Ok(pairing) => {
+                let pairing = Arc::new(pairing);
+                let _ = shared.pairing.set(pairing.clone());
+                Some(pairing)
             }
-        } else {
-            None
+            Err(e) => {
+                log::error!("other devices cannot connect: {e}");
+                None
+            }
         };
-        let lan = pairing.is_some();
-        let ip = if lan {
-            Ipv4Addr::UNSPECIFIED
-        } else {
-            Ipv4Addr::LOCALHOST
-        };
+        let lan = pairing.is_some() && (options.lan || wanted);
         let listener = runtime.block_on(async {
+            let ip = Ipv4Addr::LOCALHOST;
             match tokio::net::TcpListener::bind(SocketAddr::from((ip, options.port))).await {
                 Ok(listener) => Ok(listener),
                 Err(_) if options.any_port_if_busy => tokio::net::TcpListener::bind(SocketAddr::from((ip, 0))).await,
@@ -173,8 +178,14 @@ impl Engine {
             )
         })?;
         let port = listener.local_addr().context("no local address")?.port();
-        *shared.remote.lock().unwrap() = app::Remote { on: lan, wanted, port };
-        let pairing_code = pairing.as_ref().map(|p| p.code().to_string());
+        *shared.remote.lock().unwrap() = app::Remote {
+            on: lan,
+            wanted,
+            port,
+            ..app::Remote::default()
+        };
+        shared.lan.send_replace(lan);
+        let pairing_code = pairing.as_ref().filter(|_| lan).map(|p| p.code().to_string());
 
         let stop = Arc::new(AtomicBool::new(false));
         let render = {
@@ -207,10 +218,16 @@ impl Engine {
         runtime.spawn(refresh_networks(shared.clone()));
         {
             let access = server::Access {
-                lan,
+                lan: shared.lan.subscribe(),
                 dev_origin: options.dev_origin.clone(),
                 pairing,
             };
+            runtime.spawn(lan::run(
+                shared.clone(),
+                access.clone(),
+                port,
+                options.lan_addresses.clone(),
+            ));
             let (service, quit) = (server::service(shared.clone(), access), quit.clone());
             runtime.spawn(async move {
                 let served = axum::serve(listener, service)

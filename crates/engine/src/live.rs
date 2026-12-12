@@ -251,6 +251,20 @@ pub struct Pending {
     pub since: f64,
 }
 
+/// Whether the show runs: the transport at the top of the window.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Run {
+    /// Effects move and the lights show them.
+    #[default]
+    Playing,
+    /// The picture holds where it is, on the lights and the preview.
+    Paused,
+    /// The effects stop and the lights are sent black; the preview shows
+    /// a still picture of the show, for editing. darkRGB starts this way.
+    Stopped,
+}
+
 /// What clients are told about the live state.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct LiveStatus {
@@ -260,8 +274,13 @@ pub struct LiveStatus {
     pub pending_scene: Option<u32>,
     /// The tapped tempo, or 0 when the music's own tempo is used.
     pub tapped_bpm: f32,
-    /// The picture is stopped where it is.
-    pub frozen: bool,
+    /// Playing, paused or stopped, as set (a held Stop or Pause pad is in
+    /// `held`).
+    pub run: Run,
+    /// The lights are sent what the show draws; off, they are sent black.
+    pub output: bool,
+    /// Nothing is sent to the lights at all, so they go back to their own.
+    pub disconnected: bool,
     /// The music has stopped and the scene chosen for that is showing.
     pub idle: bool,
     /// The show's schedule has the lights off at this time of day.
@@ -391,8 +410,13 @@ pub struct Live {
     /// how many there have been. Kept, because an effect tells a new hit
     /// by the count going up.
     fired: HashMap<u32, (f64, u32)>,
-    /// The picture has been frozen by a press (not by a key being held).
-    pub frozen: bool,
+    /// Playing, paused or stopped, as last pressed (not counting a Stop or
+    /// Pause pad being held).
+    pub run: Run,
+    /// The lights' output has been switched off: they are sent black.
+    pub output_off: bool,
+    /// Nothing is sent to the lights at all.
+    pub disconnected: bool,
     auto: Option<AutoMark>,
     /// Feeds the shuffle; changes each time it is used.
     shuffle: u32,
@@ -494,7 +518,9 @@ impl Live {
             held,
             pending_scene: self.pending.map(|p| p.scene),
             tapped_bpm: self.tempo.bpm(),
-            frozen: self.frozen,
+            run: self.run,
+            output: !self.output_off,
+            disconnected: self.disconnected,
             idle: self.idle,
             asleep: self.asleep,
             timeline: TransportStatus {
@@ -536,12 +562,14 @@ impl Live {
         }
     }
 
-    /// Releases every held key, unfreezes, and forgets a waiting scene.
-    /// The tempo stays.
+    /// Releases every held key, plays on if paused, and forgets a waiting
+    /// scene. The tempo stays, and so does a stop.
     pub fn let_go(&mut self) {
         self.held.clear();
         self.pending = None;
-        self.frozen = false;
+        if self.run == Run::Paused {
+            self.run = Run::Playing;
+        }
         self.last_scene = None;
         self.auto = None;
     }
@@ -709,14 +737,57 @@ impl Live {
         Cues { hits }
     }
 
-    /// Whether the picture should stand still: frozen by a press, or the
-    /// other way round for as long as a freeze key is held.
-    pub fn is_frozen(&self, show: &Show) -> bool {
+    /// Whether the show runs now: as last pressed, or the other way round
+    /// for as long as a Stop or Pause pad is held.
+    pub fn run_now(&self, show: &Show) -> Run {
+        let held = |action: Action| show.bindings.iter().any(|b| b.action == action && self.pad_on(b));
+        if held(Action::Stop) {
+            return if self.run == Run::Stopped {
+                Run::Playing
+            } else {
+                Run::Stopped
+            };
+        }
+        if held(Action::Pause) {
+            return match self.run {
+                Run::Playing => Run::Paused,
+                Run::Paused => Run::Playing,
+                Run::Stopped => Run::Stopped,
+            };
+        }
+        self.run
+    }
+
+    /// Whether the lights are sent what the show draws now: as last
+    /// switched, or the other way round while an Output pad is held.
+    pub fn output_now(&self, show: &Show) -> bool {
         let held = show
             .bindings
             .iter()
-            .any(|b| b.action == Action::Freeze && self.pad_on(b));
-        self.frozen != held
+            .any(|b| b.action == Action::Output && self.pad_on(b));
+        !self.output_off != held
+    }
+
+    /// What a press of a Stop, Pause or Output pad does.
+    pub fn press_transport(&mut self, action: Action) {
+        match action {
+            Action::Stop => {
+                self.run = if self.run == Run::Stopped {
+                    Run::Playing
+                } else {
+                    Run::Stopped
+                };
+            }
+            Action::Pause => {
+                self.run = match self.run {
+                    Run::Playing => Run::Paused,
+                    Run::Paused => Run::Playing,
+                    Run::Stopped => Run::Stopped,
+                };
+            }
+            Action::Output => self.output_off = !self.output_off,
+            _ => {}
+        }
     }
 
     pub fn is_held(&self, binding: u32) -> bool {
@@ -957,19 +1028,21 @@ impl Live {
                         group.enabled = !group.enabled;
                     }
                 }
-                Action::Blackout => out.master.blackout = !out.master.blackout,
                 Action::Colours { id } => {
                     out.live.colours = if out.live.colours == Some(id) { None } else { Some(id) };
                 }
-                // Scenes were dealt with above; freezing is the frame loop's.
+                // Scenes were dealt with above; stopping, pausing and the
+                // output are the frame loop's.
                 Action::Scene { .. }
+                | Action::Stop
+                | Action::Output
                 | Action::TapTempo
                 | Action::Hit
                 | Action::NextScene
                 | Action::PrevScene
                 | Action::NextOf { .. }
                 | Action::NextOfKind { .. }
-                | Action::Freeze
+                | Action::Pause
                 | Action::Downbeat => {}
             }
         }
@@ -1121,7 +1194,7 @@ mod tests {
         show.layer_mut(flash).unwrap().enabled = false;
         let cut = show.bind("KeyA", "A", Action::Layer { id: layer }, KeyMode::Hold);
         let on = show.bind("KeyB", "B", Action::Layer { id: flash }, KeyMode::Hold);
-        let dark = show.bind("KeyC", "C", Action::Blackout, KeyMode::Hold);
+        let dark = show.bind("KeyC", "C", Action::Stop, KeyMode::Hold);
         let toggle = show.bind("KeyD", "D", Action::Hit, KeyMode::Toggle);
 
         let mut live = Live::default();
@@ -1133,7 +1206,7 @@ mod tests {
         let seen = live.overlay(&show);
         assert!(!seen.layers[0].enabled, "an effect that was on is cut");
         assert!(seen.layers[1].enabled, "an effect that was off flashes on");
-        assert!(seen.master.blackout);
+        assert_eq!(live.run_now(&show), Run::Stopped, "held Stop stops the show");
         assert!(show.layers[0].enabled, "the saved show is untouched");
         assert_eq!(live.status().held.len(), 4);
 
@@ -1197,22 +1270,58 @@ mod tests {
     }
 
     #[test]
-    fn freeze_by_press_and_by_holding() {
+    fn stop_pause_and_output_by_press_and_by_holding() {
         let mut show = Show::default();
-        let hold = show.bind("KeyZ", "Z", Action::Freeze, KeyMode::Hold);
+        let pause = show.bind("KeyZ", "Z", Action::Pause, KeyMode::Hold);
+        let stop = show.bind("KeyS", "S", Action::Stop, KeyMode::Hold);
+        let output = show.bind("KeyO", "O", Action::Output, KeyMode::Hold);
         let mut live = Live::default();
-        assert!(!live.is_frozen(&show));
-        live.hold(hold, true);
-        assert!(live.is_frozen(&show));
-        live.hold(hold, false);
-        assert!(!live.is_frozen(&show));
-        // Frozen by a press, holding the key lets it run for a moment.
-        live.frozen = true;
-        assert!(live.is_frozen(&show) && live.status().frozen);
-        live.hold(hold, true);
-        assert!(!live.is_frozen(&show));
+        assert_eq!(live.run_now(&show), Run::Playing);
+        assert!(live.output_now(&show));
+        // Held, each has its way only while held.
+        live.hold(pause, true);
+        assert_eq!(live.run_now(&show), Run::Paused);
+        live.hold(pause, false);
+        live.hold(stop, true);
+        assert_eq!(live.run_now(&show), Run::Stopped);
+        live.hold(stop, false);
+        live.hold(output, true);
+        assert!(!live.output_now(&show));
+        live.hold(output, false);
+        assert_eq!((live.run_now(&show), live.output_now(&show)), (Run::Playing, true));
+
+        // Pressed: Pause and play on; Stop and play again.
+        live.press_transport(Action::Pause);
+        assert_eq!(live.status().run, Run::Paused);
+        live.hold(pause, true);
+        assert_eq!(
+            live.run_now(&show),
+            Run::Playing,
+            "holding Pause while paused plays for a moment"
+        );
+        live.hold(pause, false);
+        live.press_transport(Action::Pause);
+        assert_eq!(live.run, Run::Playing);
+        live.press_transport(Action::Stop);
+        assert_eq!(live.run, Run::Stopped);
+        live.press_transport(Action::Pause);
+        assert_eq!(live.run, Run::Stopped, "a stopped show has nothing to pause");
+        live.hold(stop, true);
+        assert_eq!(
+            live.run_now(&show),
+            Run::Playing,
+            "holding Stop while stopped plays for a moment"
+        );
+        live.hold(stop, false);
+        live.press_transport(Action::Output);
+        assert!(!live.output_now(&show) && !live.status().output);
+
+        // Another show is opened: a pause is let go, a stop stays.
         live.let_go();
-        assert!(!live.is_frozen(&show), "a new show starts moving");
+        assert_eq!(live.run, Run::Stopped);
+        live.run = Run::Paused;
+        live.let_go();
+        assert_eq!(live.run, Run::Playing);
     }
 
     /// A show with scenes A, B, C and autopilot on.
@@ -1707,7 +1816,7 @@ mod tests {
         let layer = show.layers[0].id;
         // A pad that switches the layer when pressed, and one for blackout.
         let pad = show.bind("KeyQ", "", Action::Layer { id: layer }, KeyMode::Toggle);
-        let dark = show.bind("KeyB", "", Action::Blackout, KeyMode::Hold);
+        let dark = show.bind("KeyB", "", Action::Stop, KeyMode::Hold);
         let clip = |id: u32, start: f32, length: f32, what: ClipKind| Clip {
             id,
             start,
@@ -1748,14 +1857,13 @@ mod tests {
         // The same moment again changes nothing.
         assert!(!live.timeline_step(102.5, &show).changed);
 
-        // The blackout pad's clip: held from 4 to 6, without touching the show.
+        // The Stop pad's clip: held from 4 to 6, without touching the show.
         let step = live.timeline_step(104.0, &show);
         assert_eq!(step.entered.len(), 1);
-        assert!(live.overlay(&show).master.blackout);
-        assert!(!show.master.blackout);
+        assert_eq!(live.run_now(&show), Run::Stopped);
         assert_eq!(live.scene_serial, serial + 1, "a pad is not a change of scene");
         live.timeline_step(106.0, &show);
-        assert!(!live.overlay(&show).master.blackout);
+        assert_eq!(live.run_now(&show), Run::Playing);
 
         live.timeline_step(110.0, &show);
         assert_eq!(effect(&live), "fire", "the chorus");
@@ -1800,10 +1908,10 @@ mod tests {
         // Stopped by hand in the middle of a held pad: everything is let go.
         live.transport.seek(4.0, 5.0);
         live.timeline_step(4.0, &show);
-        assert!(live.overlay(&show).master.blackout);
+        assert_eq!(live.run_now(&show), Run::Stopped);
         live.transport.stop(4.5);
         assert!(live.timeline_step(4.6, &show).changed);
-        assert!(!live.overlay(&show).master.blackout);
+        assert_eq!(live.run_now(&show), Run::Playing);
         assert_eq!(live.overlay(&show).layers[0].effect, "solid");
     }
 
