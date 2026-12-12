@@ -55,13 +55,17 @@ jobs:
           (cd release && sha256sum * > SHA256SUMS.txt)
           ls -l release
 
-      # The notes are this version's section of the changelog.
+      # The notes are this version's section of the changelog, and those of
+      # any versions since the last published release, so that updating from
+      # that release tells of everything it brings.
       - name: Write the notes
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          awk -v version="${{ steps.files.outputs.version }}" '
-            /^## / { printing = (index($0, "## " version) == 1); next }
-            printing { print }
-          ' CHANGELOG.md > notes.md
+          since="$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name 2>/dev/null || true)"
+          since="${since#v}"
+          echo "Last published: ${since:-none}"
+          awk -v version="${{ steps.files.outputs.version }}" -v since="$since" -f .github/release-notes.awk CHANGELOG.md > notes.md
           {
             echo
             echo "These builds are not signed. Windows may warn before running the setup program:"

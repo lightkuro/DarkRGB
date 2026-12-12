@@ -73,11 +73,7 @@ export function TopBar() {
   return (
     <header className="topbar">
       <div className="brand">
-        <span className="logo" aria-hidden>
-          <i />
-          <i />
-          <i />
-        </span>
+        <span className="logo" aria-hidden />
         <span className="brand-name">darkRGB</span>
         <ShowName name={show.name} />
         <span className="history">

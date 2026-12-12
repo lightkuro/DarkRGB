@@ -1,5 +1,15 @@
 # What's new
 
+## 0.17.1
+
+A new logo, and a fix to the top bar.
+
+- **The eclipse:** a dark disc in front of a ring of red, green and blue light. It is now darkRGB's icon
+  on the desktop and in the browser's tab, and the mark in the top bar, in place of the three dots. The
+  larger icons have DARK across the disc.
+- **The top bar** in windows from about 860 to 1250 pixels wide: Edit, Live and Timeline no longer cover the
+  logo, the show's name and undo and redo. The brightness and the transport go to a second line instead.
+
 ## 0.17.0
 
 Test patterns, for finding and wiring LEDs.
