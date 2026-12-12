@@ -605,12 +605,12 @@ export function Stage({ phone }: { phone?: "view" | "arrange" } = {}) {
 
       {show && fixtures.length > 0 && <RunBanner />}
       {show && liveState.asleep && liveState.run !== "stopped" && fixtures.length > 0 && (
-        <p className="stage-banner quiet">
+        <p className="stage-banner quiet" onPointerDown={keepFromStage}>
           Off by the show's hours. The lights come on at {clock(show.schedule.on)}.
         </p>
       )}
       {show && liveState.idle && !liveState.asleep && liveState.run === "playing" && fixtures.length > 0 && (
-        <p className="stage-banner quiet">
+        <p className="stage-banner quiet" onPointerDown={keepFromStage}>
           No music. Showing {show.scenes.find((s) => s.id === show.live.idle.scene)?.name ?? "the waiting scene"}{" "}
           until it starts again.
         </p>
@@ -752,6 +752,10 @@ export function Stage({ phone }: { phone?: "view" | "arrange" } = {}) {
   );
 }
 
+/** A press on a banner is the banner's: the stage underneath would take
+ * the pointer for a drag, and its buttons would never be clicked. */
+const keepFromStage = (e: React.PointerEvent) => e.stopPropagation();
+
 /** Says over the preview when the lights are not showing what it shows:
  * stopped, paused, the output off, or every light disconnected. */
 function RunBanner() {
@@ -759,7 +763,7 @@ function RunBanner() {
   const play = () => engine.send({ type: "set_run", run: "playing" });
   if (live.disconnected) {
     return (
-      <p className="stage-banner quiet">
+      <p className="stage-banner quiet" onPointerDown={keepFromStage}>
         Disconnected: darkRGB sends nothing, and the lights show their own.{" "}
         <button type="button" className="link-button" onClick={() => engine.send({ type: "set_run", connected: true })}>
           Connect
@@ -769,7 +773,7 @@ function RunBanner() {
   }
   if (live.run === "stopped") {
     return (
-      <p className="stage-banner quiet">
+      <p className="stage-banner quiet" onPointerDown={keepFromStage}>
         Stopped. The lights are dark.{" "}
         <button type="button" className="link-button" onClick={play}>
           Play
@@ -779,7 +783,7 @@ function RunBanner() {
   }
   if (!live.output) {
     return (
-      <p className="stage-banner quiet">
+      <p className="stage-banner quiet" onPointerDown={keepFromStage}>
         Output off: the lights are dark while the preview plays.{" "}
         <button type="button" className="link-button" onClick={() => engine.send({ type: "set_run", output: true })}>
           Turn on
@@ -789,7 +793,7 @@ function RunBanner() {
   }
   if (live.run === "paused") {
     return (
-      <p className="stage-banner quiet">
+      <p className="stage-banner quiet" onPointerDown={keepFromStage}>
         Paused.{" "}
         <button type="button" className="link-button" onClick={play}>
           Play on
