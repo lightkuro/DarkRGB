@@ -87,6 +87,7 @@ const TOPICS: Topic[] = [
       { head: "Each light's settings" },
       {
         list: [
+          "LEDs: how many the light has, typed in, or for a matrix its columns and rows. Change it whenever the hardware changes. On a light cut into zones, LEDs added or taken off come at the end of the last zone. For a WLED light, \"Read from WLED\" asks the device, as after changing it on its WLED page.",
           "Brightness limit: the most this light will ever show.",
           "In the full layout: gamma, a power limit in amps, a delay to line it up with slower lights, the colour order for sACN and Art-Net, and smoother dim levels.",
           "The switch beside a light stops sending to it without removing it.",
@@ -259,6 +260,8 @@ const TOPICS: Topic[] = [
       { head: "Other devices: another computer, a phone, a tablet" },
       "Any device on the same network can open darkRGB in its browser and use all of it. It is off until you switch it on: Settings, General, \"Other devices\". It starts at once; the address to open, a six-digit code and a QR code are shown there. Type the code on the other device, or scan the QR code with a phone's camera, which opens darkRGB and enters the code by itself. The first time, your computer may ask whether to let darkRGB on the network: allow it on private networks.",
       "A device that has entered the code is remembered, even after darkRGB restarts, and is listed under \"Remembered devices\" with Forget beside it. Forgetting a device disconnects it at once; switching the setting off disconnects every other device at once. \"On the network\" in the top bar shows while it is on. Updating darkRGB, this setting, and tempo lookups are kept to the computer itself, and songs play on the computer.",
+      { head: "From anywhere, with Tailscale" },
+      "If this computer and your phone or other computer are on Tailscale, the other device can open darkRGB from anywhere, not only at home. Switch \"Other devices\" on as above; Settings then also shows this computer's Tailscale address, marked \"on Tailscale\" (a 100.x.y.z address, port 7420). Open it on the other device with Tailscale on, and enter the code. There is no port to forward or open: Tailscale connects the two devices itself. The name Tailscale gives this computer works in place of the address too. If it does not connect on Windows, check that the firewall lets darkRGB in on Tailscale's network.",
       { head: "On a phone" },
       "A phone gets a layout of its own. Live, Scene, Lights and Music are along the bottom (and Timeline in the full layout). Just above them are the scene playing (tap it for every scene, autopilot and Next's choices), the brightness and Next. At the top are Play or Pause, Stop and Output, and ⋯ for undo, your shows, the sound, Settings, Help and the layout.",
       "The stage on a phone is a picture: it scrolls with the page. To move lights, open Lights and choose Arrange. Hold a finger on an effect, a light or a scene for what can be done with it.",

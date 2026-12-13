@@ -31,17 +31,27 @@ pub fn is_private(ip: Ipv4Addr) -> bool {
     ip.is_private() || ip.is_link_local()
 }
 
-/// The local networks this computer is on, home-style networks first.
+/// Whether an address is this computer's on Tailscale: in 100.64.0.0/10,
+/// the range Tailscale gives out, and on Tailscale's own interface
+/// (`tailscale0` on Linux, `Tailscale` on Windows). Internet providers use
+/// the same range for addresses many of their customers share, so an
+/// address in it on any other interface does not count.
+pub fn is_tailscale(interface: &str, ip: Ipv4Addr) -> bool {
+    let [a, b, ..] = ip.octets();
+    a == 100 && (64..128).contains(&b) && interface.to_ascii_lowercase().contains("tailscale")
+}
+
 /// All of this computer's IPv4 addresses on local networks (private and
-/// link-local ranges), in no particular order.
+/// link-local ranges) and on Tailscale, in no particular order: where
+/// other devices may open darkRGB.
 pub fn local_addresses() -> Vec<Ipv4Addr> {
     let Ok(interfaces) = if_addrs::get_if_addrs() else {
         return Vec::new();
     };
     let mut found: Vec<Ipv4Addr> = interfaces
         .into_iter()
-        .filter_map(|i| match i.addr {
-            if_addrs::IfAddr::V4(v4) if is_private(v4.ip) => Some(v4.ip),
+        .filter_map(|i| match &i.addr {
+            if_addrs::IfAddr::V4(v4) if is_private(v4.ip) || is_tailscale(&i.name, v4.ip) => Some(v4.ip),
             _ => None,
         })
         .collect();
@@ -188,6 +198,21 @@ mod tests {
         assert_eq!(hosts.len(), 254);
         assert_eq!(hosts[0], Ipv4Addr::new(192, 168, 1, 1));
         assert_eq!(hosts[253], Ipv4Addr::new(192, 168, 1, 254));
+    }
+
+    #[test]
+    fn tailscale_counts_only_on_tailscales_own_interface() {
+        let ip = |s: &str| s.parse::<Ipv4Addr>().unwrap();
+        assert!(is_tailscale("tailscale0", ip("100.101.102.103")));
+        assert!(is_tailscale("Tailscale", ip("100.64.0.1")));
+        assert!(is_tailscale("tailscale0", ip("100.127.255.254")));
+        // The same range elsewhere is an internet provider's.
+        assert!(!is_tailscale("eth0", ip("100.101.102.103")));
+        assert!(!is_tailscale("Wi-Fi", ip("100.70.1.2")));
+        // Outside the range, whatever the name.
+        assert!(!is_tailscale("tailscale0", ip("100.128.0.1")));
+        assert!(!is_tailscale("tailscale0", ip("100.63.255.255")));
+        assert!(!is_tailscale("tailscale0", ip("8.8.8.8")));
     }
 
     #[test]

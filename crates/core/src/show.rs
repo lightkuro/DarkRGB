@@ -1833,6 +1833,71 @@ impl Show {
         Ok(())
     }
 
+    /// Changes how many LEDs a light has, after it was added: a strip's
+    /// number of LEDs, or a matrix's columns and rows (each at least 2).
+    /// A light cut into zones gains or loses LEDs at the end of its last
+    /// zone. It stays where it is and as long on the stage, a matrix as
+    /// wide, and keeps what plays on it. Only the size is read from
+    /// `size`; the light's own direction and wiring are kept.
+    pub fn resize_light(&mut self, device: u32, size: &Shape) -> Result<(), String> {
+        let index = self
+            .devices
+            .iter()
+            .position(|d| d.id == device)
+            .ok_or("that light no longer exists")?;
+        let total = match *size {
+            Shape::Strip { count, .. } => Some(count),
+            Shape::Matrix { cols, rows, .. } => cols.checked_mul(rows),
+        };
+        if total.is_none_or(|n| n == 0 || n > MAX_PIXELS) {
+            return Err(format!("a light can have from 1 to {MAX_PIXELS} LEDs"));
+        }
+        let mut own: Vec<usize> = (0..self.fixtures.len())
+            .filter(|i| self.fixtures[*i].device == device)
+            .collect();
+        own.sort_by_key(|i| self.fixtures[*i].start);
+        let Some(&last) = own.last() else {
+            return Err("that light has no LEDs to change".into());
+        };
+        let zones = own.len();
+        let fixture = &mut self.fixtures[last];
+        let start = fixture.start;
+        match (&mut fixture.shape, size.clone()) {
+            (Shape::Strip { count, .. }, Shape::Strip { count: wanted, .. }) => {
+                if wanted <= start {
+                    return Err(format!(
+                        "its last zone, {}, starts at LED {}, so it needs more than {start} LEDs; \
+                         make it one strip again to go lower",
+                        fixture.name,
+                        start + 1
+                    ));
+                }
+                *count = wanted - start;
+            }
+            (Shape::Matrix { cols, rows, .. }, Shape::Matrix { cols: c, rows: r, .. }) if zones == 1 => {
+                if c < 2 || r < 2 {
+                    return Err("a matrix needs at least 2 by 2 LEDs".into());
+                }
+                (*cols, *rows) = (c, r);
+                fixture.height = fixture.width * r as f32 / c as f32;
+            }
+            (Shape::Strip { .. }, Shape::Matrix { .. }) => {
+                return Err("this light is a strip: give its number of LEDs".into());
+            }
+            (Shape::Matrix { .. }, _) => return Err("this light is a matrix: give its columns and rows".into()),
+        }
+        let end = own
+            .iter()
+            .map(|i| self.fixtures[*i].start + self.fixtures[*i].pixel_count())
+            .max()
+            .unwrap_or(0);
+        let light = &mut self.devices[index];
+        light.pixel_count = end;
+        // A controller's universes follow its number of LEDs.
+        light.mend_universe();
+        Ok(())
+    }
+
     /// Adds a light that exists only in the preview, with one fixture of
     /// the given shape. Returns the device id.
     pub fn add_virtual(&mut self, name: &str, shape: &Shape, demo: bool) -> u32 {
@@ -2874,5 +2939,81 @@ mod tests {
             ..Master::default()
         };
         assert!(!serde_json::to_string(&dark).unwrap().contains("blackout"));
+    }
+
+    #[test]
+    fn a_lights_number_of_leds_can_be_changed_after_it_is_added() {
+        let strip = |count| Shape::Strip { count, reverse: false };
+        let grid = |cols, rows| Shape::Matrix {
+            cols,
+            rows,
+            serpentine: false,
+        };
+        let mut show = Show::default();
+        let shelf = show.add_virtual("Shelf", &strip(30), false);
+        let leds = |show: &Show, device: u32| show.devices.iter().find(|d| d.id == device).unwrap().pixel_count;
+        let own = |show: &Show, device: u32| -> Vec<Fixture> {
+            show.fixtures.iter().filter(|f| f.device == device).cloned().collect()
+        };
+
+        // A strip: its count, the device's, and nothing about where it lies.
+        let before = own(&show, shelf)[0].clone();
+        show.resize_light(shelf, &strip(144)).unwrap();
+        let after = own(&show, shelf)[0].clone();
+        assert_eq!((after.shape.clone(), leds(&show, shelf)), (strip(144), 144));
+        assert_eq!(
+            (after.x, after.y, after.width, after.id),
+            (before.x, before.y, before.width, before.id)
+        );
+        // A reversed strip stays reversed.
+        if let Shape::Strip { reverse, .. } = &mut show.fixtures.iter_mut().find(|f| f.device == shelf).unwrap().shape {
+            *reverse = true;
+        }
+        show.resize_light(shelf, &strip(60)).unwrap();
+        assert_eq!(
+            own(&show, shelf)[0].shape,
+            Shape::Strip {
+                count: 60,
+                reverse: true
+            }
+        );
+
+        // Zones: the last one grows or shrinks; the others keep their LEDs.
+        let first = own(&show, shelf)[0].id;
+        show.split_strip(first, &[20, 25, 15]).unwrap();
+        show.resize_light(shelf, &strip(100)).unwrap();
+        let counts: Vec<u32> = own(&show, shelf).iter().map(|f| f.pixel_count()).collect();
+        assert_eq!((counts, leds(&show, shelf)), (vec![20, 25, 55], 100));
+        let refused = show.resize_light(shelf, &strip(45)).unwrap_err();
+        assert!(refused.contains("starts at LED 46"), "{refused}");
+        assert_eq!(leds(&show, shelf), 100, "nothing changed when refused");
+
+        // A matrix: columns and rows, as wide as before, as tall as it now is.
+        let panel = show.add_virtual("Panel", &grid(16, 16), false);
+        let width = own(&show, panel)[0].width;
+        show.resize_light(panel, &grid(32, 8)).unwrap();
+        let panel_now = own(&show, panel)[0].clone();
+        assert_eq!((panel_now.shape.clone(), leds(&show, panel)), (grid(32, 8), 256));
+        assert_eq!(panel_now.width, width);
+        assert!((panel_now.height - width / 4.0).abs() < 1e-6);
+        assert!(show.resize_light(panel, &strip(256)).unwrap_err().contains("matrix"));
+        assert!(show.resize_light(shelf, &grid(10, 10)).unwrap_err().contains("strip"));
+        assert!(show.resize_light(panel, &grid(1, 64)).unwrap_err().contains("2 by 2"));
+
+        // Limits, and lights that are not there.
+        assert!(show.resize_light(shelf, &strip(0)).is_err());
+        assert!(show.resize_light(shelf, &strip(MAX_PIXELS + 1)).is_err());
+        assert!(show.resize_light(panel, &grid(u32::MAX, 2)).is_err());
+        assert!(show.resize_light(9999, &strip(10)).is_err());
+
+        // A controller's first universe moves down if its LEDs would now run
+        // past the last universe there is.
+        let mut controller = Device::wled("Pixels", "192.168.1.60", 4048, 170);
+        controller.kind = crate::layout::DeviceKind::Sacn;
+        controller.universe = 63_999;
+        let pixels = show.add_device(controller, None);
+        show.resize_light(pixels, &strip(510)).unwrap();
+        let moved = show.devices.iter().find(|d| d.id == pixels).unwrap();
+        assert_eq!((moved.pixel_count, moved.universe), (510, 63_997));
     }
 }

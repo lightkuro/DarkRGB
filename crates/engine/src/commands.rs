@@ -1083,6 +1083,18 @@ pub enum Command {
     JoinStrip {
         device: u32,
     },
+    /// Changes how many LEDs a light has, after it was added: a strip's
+    /// count, or a matrix's columns and rows. A light cut into zones gains
+    /// or loses them at the end of its last zone.
+    ResizeLight {
+        device: u32,
+        shape: VirtualShape,
+    },
+    /// Asks a WLED light how many LEDs it has now (and its matrix, if it
+    /// is one), and changes the light in the show to match.
+    ReadFromDevice {
+        id: u32,
+    },
     /// Says a light's LEDs are laid out another way: a strip snaked into
     /// a matrix, or a matrix treated as one strip. Same number of LEDs.
     Reshape {
@@ -1521,6 +1533,7 @@ fn change(show: &mut Show, command: &Command) -> Result<(), String> {
             ..
         }
         | Command::AddDevice { .. }
+        | Command::ReadFromDevice { .. }
         | Command::ScanNetwork { .. }
         | Command::SetRemote { .. }
         | Command::ForgetDevice { .. }
@@ -3132,6 +3145,17 @@ fn change(show: &mut Show, command: &Command) -> Result<(), String> {
 
         Command::JoinStrip { device } => show.join_strip(*device).map(|_| ()),
 
+        Command::ResizeLight { device, shape } => {
+            let size = match *shape {
+                VirtualShape::Strip { count } => Shape::Strip { count, reverse: false },
+                VirtualShape::Matrix { cols, rows } => Shape::Matrix {
+                    cols,
+                    rows,
+                    serpentine: false,
+                },
+            };
+            show.resize_light(*device, &size)
+        }
         Command::Reshape { fixture, shape } => {
             let shape = match *shape {
                 VirtualShape::Strip { count } => Shape::Strip { count, reverse: false },

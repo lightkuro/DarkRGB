@@ -967,7 +967,7 @@ fn handle(
             holding.remove(&binding);
         }
     }
-    if matches!(command, Command::AddDevice { .. }) {
+    if matches!(command, Command::AddDevice { .. } | Command::ReadFromDevice { .. }) {
         // Talks to the device over the network; keep it off this task so
         // the preview does not stall while it waits.
         let (shared, results) = (shared.clone(), results.clone());

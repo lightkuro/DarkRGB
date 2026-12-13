@@ -29,7 +29,7 @@ Or start blank. The kind of show only decides what it begins with; everything ca
 
 ## Status
 
-Version 0.18.0. Audio-reactive mode and live control are both complete enough to run a show with:
+Version 0.19.0. Audio-reactive mode and live control are both complete enough to run a show with:
 forty-nine ready-made scenes and four sets of six for kinds of music, sixty-four effects (twenty-three of
 them LedFx's own), pads, keys and MIDI controllers, autopilot, any slider tied to the music, and undo. The
 timeline plays, records and edits, and has not yet been used for a whole show by anyone.
@@ -117,8 +117,11 @@ What works today:
   the middle, quarters, the ends, count marks, one colour and a chase, on one light or all of them.
 - A WLED light's own page, from a button in its settings: in a window of its own in the desktop app, or a
   new tab in a browser, without typing its address.
-- Another computer, a phone or a tablet on the same network can open it, once switched on in Settings and
-  after giving a six-digit code (or scanning a QR code) shown on the computer. Devices are remembered until
+- A light's number of LEDs, or a matrix's columns and rows, can be changed after it is added, or read from
+  the WLED device itself.
+- Another computer, a phone or a tablet on the same network, or on your Tailscale network, can open it,
+  once switched on in Settings and after giving a six-digit code (or scanning a QR code) shown on the
+  computer. Devices are remembered until
   forgotten. On a phone it has a layout of its own: tabs, a bar with the scene, the brightness and Next, and
   menus that open from the bottom.
 - Undo and redo for every change to a show.

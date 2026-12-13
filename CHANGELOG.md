@@ -1,5 +1,18 @@
 # What's new
 
+## 0.19.0
+
+A light's number of LEDs can be changed after it is added, and darkRGB works over Tailscale.
+
+- **LEDs**, in each light's settings in the Lights panel: type how many it has, or a matrix's columns and
+  rows. It stays where it is on the stage and keeps what plays on it. On a light cut into zones, LEDs added
+  or taken off come at the end of its last zone. It can be undone.
+- **Read from WLED**, under it for a WLED light, asks the device how many it has (and
+  its matrix, if it is one), as after changing them on its WLED page.
+- **Tailscale.** With "Other devices" on, darkRGB also opens on this computer's Tailscale address, so your
+  phone or another computer on Tailscale can open it from anywhere, after giving the code as on the home
+  network. Settings shows the address, marked "on Tailscale". Nothing to forward or open.
+
 ## 0.18.0
 
 A WLED light's own page, from darkRGB.

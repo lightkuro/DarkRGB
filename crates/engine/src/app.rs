@@ -8,7 +8,9 @@ use std::time::{Duration, Instant};
 use axum::body::Bytes;
 use darkrgb_audio::{AudioCapture, InputDevice};
 use darkrgb_core::timeline::{Clip, ClipKind, MAX_CLIPS, MIN_CLIP, SONG_TYPES, Song, song_file_ok};
-use darkrgb_core::{Action, AudioFeatures, Device, KeyMode, Kind, KnobTarget, Launch, Mood, NextWay, Only, Show};
+use darkrgb_core::{
+    Action, AudioFeatures, Device, KeyMode, Kind, KnobTarget, Launch, Mood, NextWay, Only, Shape, Show,
+};
 use darkrgb_output::scan::{self, LocalNetwork};
 use darkrgb_output::{DeviceStats, wled};
 use serde::Serialize;
@@ -378,6 +380,7 @@ impl Shared {
     pub fn execute(self: &Arc<Self>, command: &Command) -> Result<Option<String>, String> {
         match command {
             Command::AddDevice { address } => return self.add_device(address),
+            Command::ReadFromDevice { id } => return self.read_from_device(*id),
             Command::Connect {
                 device,
                 to: crate::commands::ConnectTo::Wled { address },
@@ -1955,6 +1958,90 @@ impl Shared {
         Ok(None)
     }
 
+    /// Asks a WLED light how many LEDs it has now, as after they were
+    /// changed on its own page, and changes the light to match. A matrix
+    /// takes WLED's columns and rows when WLED has it as a matrix.
+    fn read_from_device(&self, id: u32) -> Result<Option<String>, String> {
+        let address = {
+            let show = self.show.lock().unwrap();
+            let device = show
+                .devices
+                .iter()
+                .find(|d| d.id == id)
+                .ok_or("that light is not in the show")?;
+            if device.kind != darkrgb_core::DeviceKind::Wled || device.demo || device.address.is_empty() {
+                return Err("only a WLED light can be asked how many LEDs it has".into());
+            }
+            device.address.clone()
+        };
+        // Over the network, without holding the show.
+        let (host, http_port) = wled::parse_address(&address)?;
+        let info = wled::fetch_info(&host, http_port, Duration::from_secs(4))?;
+
+        let mut show = self.show.lock().unwrap();
+        let before = show.clone();
+        let device = show
+            .devices
+            .iter_mut()
+            .find(|d| d.id == id)
+            .ok_or("that light is no longer in the show")?;
+        device.version = Some(info.version.clone());
+        let (name, had) = (device.name.clone(), device.pixel_count);
+        let own: Vec<&darkrgb_core::Fixture> = show.fixtures.iter().filter(|f| f.device == id).collect();
+        let matrix = match own.as_slice() {
+            [only] => match only.shape {
+                Shape::Matrix { cols, rows, .. } => Some((cols, rows)),
+                Shape::Strip { .. } => None,
+            },
+            _ => None,
+        };
+        let (size, says) = match (matrix, info.matrix) {
+            (Some(_), Some((cols, rows))) => (
+                Shape::Matrix {
+                    cols,
+                    rows,
+                    serpentine: false,
+                },
+                format!("{cols} by {rows}"),
+            ),
+            (Some((cols, rows)), None) if cols * rows != info.led_count => {
+                return Err(format!(
+                    "WLED says {name} has {} LEDs and no matrix. Set the matrix's columns and rows here, \
+                     or set it up as a matrix in WLED",
+                    info.led_count
+                ));
+            }
+            (Some((cols, rows)), None) => (
+                Shape::Matrix {
+                    cols,
+                    rows,
+                    serpentine: false,
+                },
+                format!("{cols} by {rows}"),
+            ),
+            (None, _) => (
+                Shape::Strip {
+                    count: info.led_count,
+                    reverse: false,
+                },
+                format!("{} LEDs", info.led_count),
+            ),
+        };
+        let now = match &size {
+            Shape::Strip { count, .. } => *count,
+            Shape::Matrix { cols, rows, .. } => cols * rows,
+        };
+        let same_matrix = matrix.zip(info.matrix).is_none_or(|(a, b)| a == b);
+        if now == had && same_matrix {
+            return Ok(Some(format!("{name} already has the {says} WLED has.")));
+        }
+        show.resize_light(id, &size)?;
+        drop(show);
+        self.history.lock().unwrap().remember_other(before);
+        self.bump();
+        Ok(Some(format!("{name} now has {says}, as WLED has it.")))
+    }
+
     fn add_device(&self, address: &str) -> Result<Option<String>, String> {
         let (host, http_port) = wled::parse_address(address)?;
         let info = wled::fetch_info(&host, http_port, Duration::from_secs(4))?;
@@ -3335,5 +3422,80 @@ mod tests {
         assert_eq!(asked.lock().unwrap().len(), 1, "nothing else was opened");
         // Not part of the show: nothing to undo, no change saved.
         assert!(commands::apply(&mut Show::default(), &Command::OpenLightPage { id: strip }).is_err());
+    }
+
+    #[test]
+    fn a_wled_light_takes_the_number_of_leds_its_device_has() {
+        use crate::commands::VirtualShape;
+        use darkrgb_sim::{Sim, SimConfig};
+        let strip = Sim::start(SimConfig {
+            name: "Desk".into(),
+            leds: 144,
+            ..SimConfig::default()
+        })
+        .unwrap();
+        let grid = Sim::start(SimConfig {
+            name: "Panel".into(),
+            leds: 256,
+            matrix: Some((32, 8)),
+            ..SimConfig::default()
+        })
+        .unwrap();
+        let mut show = Show::default();
+        let at = |sim: &Sim| format!("127.0.0.1:{}", sim.http_port);
+        let desk = show.add_device(Device::wled("Desk", &at(&strip), strip.ddp_port, 60), None);
+        let panel = show.add_device(Device::wled("Panel", &at(&grid), grid.ddp_port, 256), Some((16, 16)));
+        let mut virtual_light = Device::virtual_light("Plan", 10);
+        virtual_light.address = String::new();
+        let plan = show.add_device(virtual_light, None);
+        let shared = Shared::new(show, None, None);
+        let read = |id| shared.execute(&Command::ReadFromDevice { id });
+        let count = |id| {
+            shared
+                .show
+                .lock()
+                .unwrap()
+                .devices
+                .iter()
+                .find(|d| d.id == id)
+                .unwrap()
+                .pixel_count
+        };
+
+        let note = read(desk).unwrap().unwrap();
+        assert!(note.contains("now has 144 LEDs"), "{note}");
+        assert_eq!(count(desk), 144);
+        let again = read(desk).unwrap().unwrap();
+        assert!(again.contains("already has the 144 LEDs"), "{again}");
+        // It can be undone like any other change.
+        shared.execute(&Command::Undo).unwrap();
+        assert_eq!(count(desk), 60);
+
+        // A matrix takes WLED's columns and rows.
+        let note = read(panel).unwrap().unwrap();
+        assert!(note.contains("32 by 8"), "{note}");
+        let shape = shared
+            .show
+            .lock()
+            .unwrap()
+            .fixtures
+            .iter()
+            .find(|f| f.device == panel)
+            .unwrap()
+            .shape
+            .clone();
+        assert!(matches!(shape, Shape::Matrix { cols: 32, rows: 8, .. }), "{shape:?}");
+
+        // Only a WLED light can be asked.
+        assert!(read(plan).unwrap_err().contains("only a WLED light"));
+        assert!(read(9999).unwrap_err().contains("not in the show"));
+
+        // By hand, for any light.
+        let by_hand = |device, shape| shared.execute(&Command::ResizeLight { device, shape });
+        by_hand(plan, VirtualShape::Strip { count: 90 }).unwrap();
+        assert_eq!(count(plan), 90);
+        by_hand(panel, VirtualShape::Matrix { cols: 20, rows: 10 }).unwrap();
+        assert_eq!(count(panel), 200);
+        assert!(by_hand(panel, VirtualShape::Strip { count: 10 }).is_err());
     }
 }

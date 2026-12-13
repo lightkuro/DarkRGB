@@ -4,8 +4,9 @@
 //! The window always talks to darkRGB on 127.0.0.1, which only this
 //! computer can reach, and that listener is never touched. While the
 //! switch is on, one more listener is opened on each of this computer's
-//! local-network addresses (private and link-local ranges only), on the
-//! same port, serving the same thing. Addresses that come and go, as when
+//! local-network addresses (private and link-local ranges only) and its
+//! Tailscale address, if it is on Tailscale, on the same port, serving the
+//! same thing. Addresses that come and go, as when
 //! the WiFi changes, are followed. Switched off, those listeners close and
 //! other devices' open connections end (see `server::client`).
 //!

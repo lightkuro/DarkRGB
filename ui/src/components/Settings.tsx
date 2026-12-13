@@ -147,6 +147,15 @@ function ago(seconds: number): string {
   return new Date(seconds * 1000).toLocaleDateString();
 }
 
+/**
+ * An address in Tailscale's range. The engine only listens on one there
+ * when it is on Tailscale's own interface, so in this list it is Tailscale.
+ */
+function onTailscale(address: string): boolean {
+  const [a, b] = address.split(".").map(Number);
+  return a === 100 && b !== undefined && b >= 64 && b < 128;
+}
+
 /** Letting another computer, a phone or a tablet on the network open darkRGB. */
 function Remote() {
   const status = useStatus();
@@ -166,7 +175,8 @@ function Remote() {
           <span className="hint">
             {" "}
             A computer, phone or tablet on the same network can open darkRGB in its browser after typing a code
-            shown here. Off until you switch it on.
+            shown here. If this computer is on Tailscale, so can your devices on Tailscale, from anywhere. Off
+            until you switch it on.
           </span>
         </span>
         <Switch
@@ -192,6 +202,7 @@ function Remote() {
                     <span key={a}>
                       {i > 0 && " or "}
                       <strong>{`http://${a}:${remote.port}`}</strong>
+                      {onTailscale(a) && " (on Tailscale)"}
                     </span>
                   ))}{" "}
                   in a browser and enter this code:
@@ -214,7 +225,8 @@ function Remote() {
                   {addresses.length > 1 && (
                     <figcaption>
                       <button type="button" className="link-button hint" onClick={() => setQrAt((qrAt + 1) % addresses.length)}>
-                        {qrAddress} · another address
+                        {qrAddress}
+                        {onTailscale(qrAddress) ? " on Tailscale" : ""} · another address
                       </button>
                     </figcaption>
                   )}

@@ -1057,6 +1057,8 @@ export type Command =
   | { type: "split_strip"; fixture: number; parts: number[] }
   | { type: "join_strip"; device: number }
   | { type: "reshape"; fixture: number; shape: { type: "strip"; count: number } | { type: "matrix"; cols: number; rows: number } }
+  | { type: "resize_light"; device: number; shape: { type: "strip"; count: number } | { type: "matrix"; cols: number; rows: number } }
+  | { type: "read_from_device"; id: number }
   | { type: "set_wiring"; fixture: number; serpentine?: boolean; start?: Corner; vertical?: boolean; by_device?: boolean }
   | { type: "delete_scene"; id: number }
   | { type: "rename_show"; name: string }

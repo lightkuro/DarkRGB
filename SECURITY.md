@@ -7,7 +7,10 @@
   to it.
 - With "Other devices" switched on (Settings, General, or by starting with `--lan`), it also listens on this
   computer's local-network addresses (private and link-local ones only), so another computer, a phone or a
-  tablet can open the interface. It starts and stops the moment it is switched; switching it off closes
+  tablet can open the interface. If the computer is on Tailscale it listens on its Tailscale address too
+  (100.64.0.0/10, and only on Tailscale's own network interface: internet providers use the same range for
+  addresses their customers share), so your devices on Tailscale can open it from anywhere. They need the
+  code like any other device; Tailscale's own access rules apply first. It starts and stops the moment it is switched; switching it off closes
   every other device's connection at once.
 - Another device must first give a six-digit code shown on the computer (typed, or in the link a QR code
   opens). It is then handed a random token of its own in a cookie scripts cannot read, and is remembered

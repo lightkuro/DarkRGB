@@ -170,6 +170,12 @@ What is live and not saved lives in `crates/engine/src/live.rs`, as pure logic w
   Play, Stop and Output say; Disconnect still sends nothing. LEDs are counted along each light's wiring
   (`Fixture::cells` gives a matrix LED's column and row), so a pattern shows how a light is wired, not how
   it is drawn.
+- **A light's size after it is added** (`Show::resize_light`, `Command::ResizeLight`). A strip's number of
+  LEDs or a matrix's columns and rows change; a light cut into zones changes at the end of its last zone,
+  since the zones are consecutive runs of the device's LEDs. Where it lies, its width and what plays on it
+  stay; a controller's first universe moves down if the new count would run past the last universe.
+  `Command::ReadFromDevice` asks a WLED light's `/json/info` and resizes to its LED count, or to its matrix
+  when both WLED and the show have one. Both are undone like any change.
 - **A light's own page** (`Command::OpenLightPage`, `Shared::windows`). The desktop app gives the engine a
   `WindowOpener` when it starts; the engine on its own has none. The command, which only this computer may
   send, makes `http://<host>/` from a WLED light's address (`app::light_page`) and asks the opener for a
@@ -720,7 +726,8 @@ back.
 
 - The server always listens on this computer (127.0.0.1). With other devices switched on, `lan.rs` adds one
   listener per local-network address of this computer (`scan::local_addresses`: private and link-local
-  IPv4) on the same port, and checks every few seconds for addresses that come or go. Binding each address
+  IPv4, and the Tailscale interface's address in 100.64.0.0/10, matched by interface name as well as range
+  because internet providers' shared addresses use that range too) on the same port, and checks every few seconds for addresses that come or go. Binding each address
   is what lets it sit beside 127.0.0.1 on one port on every system; 0.0.0.0 could not. Switching off stops
   those listeners and closes every non-local WebSocket (each watches a `watch` channel). The 127.0.0.1
   listener is never touched.

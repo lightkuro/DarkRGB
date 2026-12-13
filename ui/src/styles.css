@@ -905,6 +905,24 @@ input::placeholder {
   color: var(--ok);
 }
 
+/* A light's number of LEDs, or a matrix's columns by rows. */
+.light-size-inputs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.light-size-inputs .number {
+  width: 64px;
+  text-align: right;
+}
+
+.text-button.light-size-ask {
+  justify-self: start;
+  text-align: left;
+}
+
 /* A link, laid out as the buttons beside it are. */
 .button.light-page {
   justify-self: start;
@@ -1052,6 +1070,17 @@ input.number {
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+/* The Lights panel's head holds its title, Connected and New group: on a
+   narrow panel, New group goes to a line of its own rather than squeezing. */
+.devices .panel-head {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.devices .panel-head .text-button {
+  white-space: nowrap;
 }
 
 .advanced-toggle {

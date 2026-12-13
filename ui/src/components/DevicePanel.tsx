@@ -885,6 +885,119 @@ function fileDevice(show: Show, device: number, group: number | null): void {
   if (fixtures.length > 0) engine.send({ type: "group_lights", fixtures, group });
 }
 
+/** A whole number typed into a field, or null if it is not one. */
+function wholeNumber(text: string): number | null {
+  const t = text.trim();
+  return /^\d{1,6}$/.test(t) ? Number(t) : null;
+}
+
+/**
+ * How many LEDs a light has: a strip's number, or a matrix's columns and
+ * rows. A light cut into zones gains or loses LEDs at the end of its last
+ * zone. A WLED light can be asked how many it has, as after changing them
+ * on its own page.
+ */
+function LightSize({ device, own }: { device: Device; own: Fixture[] }) {
+  const [typed, setTyped] = useState<{ count?: string; cols?: string; rows?: string }>({});
+  const [error, setError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  // Escape leaves the field; the blur that follows must not send what was typed.
+  const dropping = useRef(false);
+  const zones = [...own].sort((a, b) => a.start - b.start);
+  const last = zones[zones.length - 1];
+  if (!last || device.kind === "openrgb") return null;
+  const matrix = zones.length === 1 && last.shape.type === "matrix" ? last.shape : null;
+  const wled = device.kind === "wled" && !device.demo && device.address !== "";
+  const resize = async (shape: { type: "strip"; count: number } | { type: "matrix"; cols: number; rows: number }) => {
+    const result = await engine.request({ type: "resize_light", device: device.id, shape });
+    setError(result.ok ? null : (result.error ?? "Could not change that."));
+  };
+  const commit = () => {
+    const now = typed;
+    setTyped({});
+    if (dropping.current) {
+      dropping.current = false;
+      return;
+    }
+    if (matrix) {
+      const cols = now.cols === undefined ? matrix.cols : wholeNumber(now.cols);
+      const rows = now.rows === undefined ? matrix.rows : wholeNumber(now.rows);
+      if (cols === null || rows === null) return setError("Give whole numbers of columns and rows.");
+      if (cols !== matrix.cols || rows !== matrix.rows) void resize({ type: "matrix", cols, rows });
+      else setError(null);
+    } else if (now.count !== undefined) {
+      const count = wholeNumber(now.count);
+      if (count === null) return setError("Give a whole number of LEDs.");
+      if (count !== device.pixel_count) void resize({ type: "strip", count });
+      else setError(null);
+    }
+  };
+  const keys = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    e.stopPropagation();
+    if (e.key === "Enter") e.currentTarget.blur();
+    if (e.key === "Escape") {
+      dropping.current = true;
+      setTyped({});
+      e.currentTarget.blur();
+    }
+  };
+  const ask = async () => {
+    setAsking(true);
+    const result = await engine.request({ type: "read_from_device", id: device.id });
+    setAsking(false);
+    setError(result.ok ? null : (result.error ?? "Could not ask the light."));
+    if (result.ok && result.note) engine.toast("info", result.note);
+  };
+  const field = (key: "count" | "cols" | "rows", value: number, label: string) => (
+    <input
+      className="number"
+      type="text"
+      inputMode="numeric"
+      aria-label={label}
+      value={typed[key] ?? String(value)}
+      onChange={(e) => setTyped({ ...typed, [key]: e.target.value })}
+      onBlur={(e) => {
+        // Columns and rows go together: moving from one to the other is not done yet.
+        const next = e.relatedTarget;
+        if (next instanceof Node && e.currentTarget.parentElement?.contains(next)) return;
+        commit();
+      }}
+      onKeyDown={keys}
+    />
+  );
+  return (
+    <>
+      <div className="field inline light-size">
+        <span>{matrix ? "Size" : "LEDs"}</span>
+        <span className="light-size-inputs">
+          {matrix ? (
+            <>
+              {field("cols", matrix.cols, "Columns")}
+              <span aria-hidden>×</span>
+              {field("rows", matrix.rows, "Rows")}
+            </>
+          ) : (
+            field("count", device.pixel_count, "Number of LEDs")
+          )}
+        </span>
+      </div>
+      {zones.length > 1 && <p className="hint">LEDs added or taken off come at the end of {last.name}.</p>}
+      {wled && (
+        <button
+          type="button"
+          className="text-button light-size-ask"
+          disabled={asking}
+          title="Ask the device how many LEDs it has, as after changing them on its WLED page"
+          onClick={() => void ask()}
+        >
+          {asking ? "Asking WLED…" : "Read from WLED"}
+        </button>
+      )}
+      {error && <p className="callout error">{error}</p>}
+    </>
+  );
+}
+
 /**
  * The address of a WLED light's own web page, made as the engine makes it
  * from the address the light was added by. None for any other light.
@@ -1026,6 +1139,7 @@ function DeviceRow({
           <p className={`device-status ${status.tone}`}>{status.text}</p>
           <LightPageButton device={device} windows={windows} />
           <NameField value={device.name} onCommit={(name) => engine.send({ type: "update_device", id: device.id, name })} />
+          <LightSize device={device} own={own} />
           {own.length === 1 && (
             <div className="field inline">
               <span>Angle</span>
