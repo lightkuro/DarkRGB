@@ -90,6 +90,8 @@ const TOPICS: Topic[] = [
           "Brightness limit: the most this light will ever show.",
           "In the full layout: gamma, a power limit in amps, a delay to line it up with slower lights, the colour order for sACN and Art-Net, and smoother dim levels.",
           "The switch beside a light stops sending to it without removing it.",
+          "WLED page: a WLED light's own settings (its LED count, pins, Wi-Fi, power limit) without typing its address. In the desktop app it opens in a darkRGB window of its own; links in it that lead anywhere else open in your browser. In a browser or on a phone it opens in a new tab. It is also on the light's right-click menu.",
+          "While darkRGB sends to a WLED light, WLED shows what darkRGB sends: effects chosen on WLED's own page show only once darkRGB stops (Stop or Disconnect). Its settings pages work either way.",
         ],
       },
     ],

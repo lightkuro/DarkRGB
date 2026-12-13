@@ -170,6 +170,14 @@ What is live and not saved lives in `crates/engine/src/live.rs`, as pure logic w
   Play, Stop and Output say; Disconnect still sends nothing. LEDs are counted along each light's wiring
   (`Fixture::cells` gives a matrix LED's column and row), so a pattern shows how a light is wired, not how
   it is drawn.
+- **A light's own page** (`Command::OpenLightPage`, `Shared::windows`). The desktop app gives the engine a
+  `WindowOpener` when it starts; the engine on its own has none. The command, which only this computer may
+  send, makes `http://<host>/` from a WLED light's address (`app::light_page`) and asks the opener for a
+  window keyed by the light, so asking again brings that window forward. The status tells each page whether
+  it can ask (`windows`: this computer, in the desktop app); otherwise the button is a plain link to a new
+  tab. The window gets no access to darkRGB or the system. It keeps to the light's own site: a link
+  anywhere else, and any new window, opens in the system browser instead. The main window does the same
+  with links out of darkRGB, and closing it closes the app with any page windows still open.
 - **Play, Pause, Stop, Output, Disconnect** (`Live::run`, `output_off`, `disconnected`; not saved). The
   engine starts **stopped**: the lights are sent black and the preview shows one still frame of the show,
   drawn as if to quiet music, dimmed. **Pause** stops the show clock and holds the sound as it was, so every

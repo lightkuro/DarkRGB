@@ -905,6 +905,12 @@ input::placeholder {
   color: var(--ok);
 }
 
+/* A link, laid out as the buttons beside it are. */
+.button.light-page {
+  justify-self: start;
+  text-decoration: none;
+}
+
 .device-status.bad {
   color: var(--danger);
 }

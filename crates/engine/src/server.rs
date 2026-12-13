@@ -771,6 +771,9 @@ fn status_message(shared: &Shared, here: &Here) -> String {
         "midi": &*shared.midi.lock().unwrap(),
         "show_file": shared.save_path.lock().unwrap().as_ref().map(|p| p.display().to_string()),
         "remote": remote_status(shared, here),
+        // This page can have darkRGB open a window, such as for a light's
+        // own page: it is in the desktop app, on this computer.
+        "windows": here.local && shared.windows.get().is_some(),
         "screen": darkrgb_core::screen::latest().is_some(),
         "update": shared.update_status(),
         "beat_finder": shared.beat_finder_status(),
@@ -951,6 +954,10 @@ fn handle(
     }
     if matches!(command, Command::LookUpTempo { .. } | Command::SetTempoKey { .. }) && !local {
         let refusal = "tempos can only be looked up from the computer darkRGB runs on";
+        return result_message(id.as_ref(), Err(refusal.into()));
+    }
+    if matches!(command, Command::OpenLightPage { .. }) && !local {
+        let refusal = "a light's page opens in a window only on the computer darkRGB runs on";
         return result_message(id.as_ref(), Err(refusal.into()));
     }
     if let Command::Trigger { binding, down } = command {
@@ -1235,5 +1242,31 @@ mod tests {
                 .iter()
                 .any(|p| p["id"] == "rainbow")
         );
+    }
+
+    #[test]
+    fn only_this_computer_opens_a_lights_page_and_only_the_desktop_app_offers_to() {
+        let shared = Shared::new(darkrgb_core::Show::default(), None, None);
+        let here = |local: bool| Here {
+            local,
+            code: None,
+            pairing: None,
+            device: None,
+            lan: watch::channel(false).1,
+        };
+        let windows =
+            |local| serde_json::from_str::<Value>(&status_message(&shared, &here(local))).unwrap()["windows"].clone();
+        assert_eq!((windows(true), windows(false)), (json!(false), json!(false)));
+        let opener: crate::app::WindowOpener = Arc::new(|_| Ok(()));
+        let _ = shared.windows.set(opener);
+        assert_eq!((windows(true), windows(false)), (json!(true), json!(false)));
+
+        let (results, _rx) = mpsc::channel(4);
+        let mut holding = HashSet::new();
+        let ask = r#"{"req":1,"type":"open_light_page","id":1}"#;
+        let reply = handle(&shared, ask, &results, &mut holding, false).unwrap();
+        assert!(reply.contains("only on the computer darkRGB runs on"), "{reply}");
+        let reply = handle(&shared, ask, &results, &mut holding, true).unwrap();
+        assert!(reply.contains("not in the show"), "{reply}");
     }
 }

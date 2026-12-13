@@ -1,17 +1,20 @@
-//! darkRGB as a desktop app: one program, one window.
+//! darkRGB as a desktop app: one program, one main window.
 //!
 //! The engine runs inside this process and serves the UI on this computer
 //! only. The window is a web view pointed at it. The page gets no special
 //! access to the system: it talks to the engine over the same WebSocket a
-//! browser would use.
+//! browser would use. The engine can ask for more windows, such as one
+//! showing a WLED light's own page; those get no access either.
 
 // A windowed program on Windows must not open a terminal alongside itself.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
+use darkrgb_engine::app::PageWindow;
 use darkrgb_engine::{APP_NAME, Engine, Options, version_text};
-use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::webview::NewWindowResponse;
+use tauri::{AppHandle, Manager, RunEvent, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 /// A windowed program has no terminal to print to, so the log goes to a
 /// file next to the saved show. Runs append to it (a second copy being
@@ -55,6 +58,77 @@ fn problem_page(message: &str) -> String {
     )
 }
 
+/// Two addresses are of one site: same scheme, host and port.
+fn same_site(a: &Url, b: &Url) -> bool {
+    a.scheme() == b.scheme() && a.host_str() == b.host_str() && a.port_or_known_default() == b.port_or_known_default()
+}
+
+/// Whether going to `to` would leave the site a window is for. Only web
+/// links and mail links lead away; the page's own `data:`, `blob:` and
+/// `about:` addresses stay.
+fn leaves(to: &Url, home: Option<&Url>) -> bool {
+    match to.scheme() {
+        "http" | "https" => !home.is_some_and(|home| same_site(to, home)),
+        "mailto" => true,
+        _ => false,
+    }
+}
+
+/// Opens a link that leads away from a window's site in the computer's own
+/// browser, where it has an address bar and the user's own settings.
+fn open_outside(url: &Url) {
+    if matches!(url.scheme(), "http" | "https" | "mailto")
+        && let Err(e) = open::that(url.as_str())
+    {
+        log::warn!("could not open {url}: {e}");
+    }
+}
+
+/// Shows a page, such as a light's own, in a window of its own. The window
+/// keeps to that page's site: a link anywhere else opens in the browser.
+/// Asking again for the same page brings its window forward.
+fn open_page_window(app: &AppHandle, page: PageWindow) -> Result<(), String> {
+    let url: Url = page
+        .url
+        .parse()
+        .map_err(|e| format!("{} is not an address: {e}", page.url))?;
+    if let Some(window) = app.get_webview_window(&page.key) {
+        // The light may have moved to another address since.
+        if !window.url().is_ok_and(|now| same_site(&now, &url)) {
+            let _ = window.navigate(url);
+        }
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        return Ok(());
+    }
+    let app = app.clone();
+    // Made away from the thread that asked: making a window waits on the
+    // window system, which must never wait on that thread in turn.
+    std::thread::spawn(move || {
+        let home = url.clone();
+        let built = WebviewWindowBuilder::new(&app, &page.key, WebviewUrl::External(url))
+            .title(&page.title)
+            .inner_size(1100.0, 820.0)
+            .min_inner_size(360.0, 480.0)
+            .on_navigation(move |to| {
+                let away = leaves(to, Some(&home));
+                if away {
+                    open_outside(to);
+                }
+                !away
+            })
+            .on_new_window(|to, _| {
+                open_outside(&to);
+                NewWindowResponse::Deny
+            })
+            .build();
+        if let Err(e) = built {
+            log::warn!("could not open a window for {}: {e}", page.title);
+        }
+    });
+    Ok(())
+}
+
 fn main() {
     start_logging();
     log::info!("{APP_NAME} {}", version_text());
@@ -64,6 +138,12 @@ fn main() {
     let engine: &'static Mutex<Option<Engine>> = Box::leak(Box::new(Mutex::new(None)));
 
     let app = tauri::Builder::default()
+        // Closing the main window closes darkRGB, with any page windows still open.
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, WindowEvent::Destroyed) {
+                window.app_handle().exit(0);
+            }
+        })
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             // Started a second time: bring the window that is already open forward.
             if let Some(window) = app.get_webview_window("main") {
@@ -80,6 +160,10 @@ fn main() {
             let url = match started {
                 Ok(running) => {
                     let url = running.url.clone();
+                    let handle = app.handle().clone();
+                    let opener: darkrgb_engine::app::WindowOpener =
+                        Arc::new(move |page| open_page_window(&handle, page));
+                    let _ = running.shared.windows.set(opener);
                     // darkRGB closes itself after starting an update.
                     let (shared, handle) = (running.shared.clone(), app.handle().clone());
                     std::thread::spawn(move || {
@@ -94,12 +178,25 @@ fn main() {
                     problem_page(&format!("{error:#}"))
                 }
             };
+            let home: Option<Url> = url.parse().ok().filter(|u: &Url| u.scheme() == "http");
             WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.parse()?))
                 .title(APP_NAME)
                 .inner_size(1440.0, 900.0)
                 .min_inner_size(900.0, 600.0)
                 // Lets the page handle its own dragging, such as reordering effects.
                 .disable_drag_drop_handler()
+                // Links out of darkRGB, such as to a release page, open in the browser.
+                .on_navigation(move |to| {
+                    let away = leaves(to, home.as_ref());
+                    if away {
+                        open_outside(to);
+                    }
+                    !away
+                })
+                .on_new_window(|to, _| {
+                    open_outside(&to);
+                    NewWindowResponse::Deny
+                })
                 .build()?;
             Ok(())
         })

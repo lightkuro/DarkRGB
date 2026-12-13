@@ -2,6 +2,7 @@
 // by address, by scanning, as a virtual light for planning, or the demo set.
 
 import {
+  AppWindow,
   BoxSelect,
   ChevronRight,
   Cpu,
@@ -884,6 +885,52 @@ function fileDevice(show: Show, device: number, group: number | null): void {
   if (fixtures.length > 0) engine.send({ type: "group_lights", fixtures, group });
 }
 
+/**
+ * The address of a WLED light's own web page, made as the engine makes it
+ * from the address the light was added by. None for any other light.
+ */
+export function lightPage(device: Device): string | null {
+  if (device.kind !== "wled" || device.demo) return null;
+  const typed = device.address.trim().replace(/^http:\/\//i, "");
+  if (typed === "" || /^https:\/\//i.test(typed)) return null;
+  const host = typed.split("/")[0];
+  return host ? `http://${host}/` : null;
+}
+
+/**
+ * Opens a WLED light's own page: in a darkRGB window of its own in the
+ * desktop app, otherwise in a new tab of the browser this page is in, which
+ * on a phone is the phone's.
+ */
+function openLightPage(device: Device, windows: boolean): void {
+  const page = lightPage(device);
+  if (!page) return;
+  if (windows) engine.send({ type: "open_light_page", id: device.id });
+  else window.open(page, "_blank", "noopener,noreferrer");
+}
+
+function LightPageButton({ device, windows }: { device: Device; windows: boolean }) {
+  const page = lightPage(device);
+  if (!page) return null;
+  return (
+    <a
+      className="button small subtle light-page"
+      href={page}
+      target="_blank"
+      rel="noreferrer"
+      title={`WLED's own settings for this light (${page}), ${windows ? "in a window of its own" : "in a new tab"}`}
+      onClick={(e) => {
+        if (!windows) return;
+        e.preventDefault();
+        openLightPage(device, true);
+      }}
+    >
+      <AppWindow size={14} aria-hidden />
+      WLED page
+    </a>
+  );
+}
+
 function DeviceRow({
   device,
   show,
@@ -907,6 +954,8 @@ function DeviceRow({
   const full = useFull();
   const virtual = device.kind === "virtual";
   const matrix = own.some((f) => f.shape.type === "matrix");
+  const windows = useStatus()?.windows ?? false;
+  const page = lightPage(device);
   return (
     <li
       className={`device ${open ? "open" : ""} ${virtual ? "virtual" : ""} ${lifted ? "lifted" : ""} ${
@@ -943,6 +992,9 @@ function DeviceRow({
                 ...(device.kind !== "virtual"
                   ? [{ label: device.enabled ? "Pause sending to it" : "Send to it again", icon: <Power size={13} />, action: () => engine.send({ type: "update_device", id: device.id, enabled: !device.enabled }) }]
                   : []),
+                ...(page
+                  ? [{ label: "Open its WLED page", icon: <AppWindow size={13} />, action: () => openLightPage(device, windows) }]
+                  : []),
                 SEPARATOR,
                 { label: "Remove the light", icon: <Trash2 size={13} />, danger: true, action: () => engine.send({ type: "remove_device", id: device.id }) },
               ],
@@ -972,6 +1024,7 @@ function DeviceRow({
       {open && (
         <div className="device-settings">
           <p className={`device-status ${status.tone}`}>{status.text}</p>
+          <LightPageButton device={device} windows={windows} />
           <NameField value={device.name} onCommit={(name) => engine.send({ type: "update_device", id: device.id, name })} />
           {own.length === 1 && (
             <div className="field inline">

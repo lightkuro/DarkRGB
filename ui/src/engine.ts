@@ -601,6 +601,11 @@ export interface Status {
   };
   /** A window is sharing the screen with the engine now. */
   screen?: boolean;
+  /**
+   * This page is in the desktop app, on the computer darkRGB runs on, so
+   * darkRGB can open a window for it, such as for a light's own page.
+   */
+  windows?: boolean;
   /** Looking for, fetching and installing a newer version. */
   update?: UpdateStatus;
   /** The beat finder for songs darkRGB plays, and fetching Beat This!. */
@@ -1000,6 +1005,7 @@ export type Command =
   | { type: "set_master"; brightness?: number; limit?: number }
   | { type: "set_run"; run?: Run; output?: boolean; connected?: boolean }
   | { type: "set_test"; test: TestSetup | null }
+  | { type: "open_light_page"; id: number }
   | { type: "set_audio"; source?: string; sensitivity?: number; delay_ms?: number; dynamics?: number; lead_ms?: number }
   | { type: "save_scene"; name: string }
   | { type: "recall_scene"; id: number }

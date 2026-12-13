@@ -181,6 +181,31 @@ pub struct Remote {
     pub error: Option<String>,
 }
 
+/// A page for the desktop app to show in a window of its own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PageWindow {
+    /// Names the window. Asking again with the same key brings that window
+    /// forward rather than opening another.
+    pub key: String,
+    pub title: String,
+    pub url: String,
+}
+
+/// Opens a [`PageWindow`]. The desktop app gives one; the engine on its own,
+/// whose page is in a browser, has none.
+pub type WindowOpener = Arc<dyn Fn(PageWindow) -> Result<(), String> + Send + Sync>;
+
+/// The address of a WLED light's own web page, from the address it was
+/// added by.
+pub fn light_page(address: &str) -> Result<String, String> {
+    let (host, port) = wled::parse_address(address)?;
+    Ok(if port == 80 {
+        format!("http://{host}/")
+    } else {
+        format!("http://{host}:{port}/")
+    })
+}
+
 pub struct Shared {
     pub show: Mutex<Show>,
     /// Bumped on every change to the show. Clients and the saver watch it.
@@ -222,6 +247,9 @@ pub struct Shared {
     /// The code other devices give, and the devices that have given it.
     /// Unset only if the system had no random numbers to make a code with.
     pub pairing: std::sync::OnceLock<Arc<crate::pairing::Pairing>>,
+    /// How the desktop app opens a window, such as for a light's own page.
+    /// Unset when the page is in a browser.
+    pub windows: std::sync::OnceLock<WindowOpener>,
     /// What is happening live: held keys, a tapped tempo, a waiting scene.
     pub live: Mutex<Live>,
     /// The scene that what is playing was last the same as, so that the
@@ -280,6 +308,7 @@ impl Shared {
             remote: Mutex::new(Remote::default()),
             lan: watch::Sender::new(false),
             pairing: std::sync::OnceLock::new(),
+            windows: std::sync::OnceLock::new(),
             live: Mutex::new(Live::default()),
             base_scene: Mutex::new(None),
             live_rev: watch::Sender::new(1),
@@ -448,6 +477,7 @@ impl Shared {
                 self.bump_live();
                 return Ok(None);
             }
+            Command::OpenLightPage { id } => return self.open_light_page(*id),
             Command::SetTest { test } => {
                 let mut test = test.clone();
                 if let Some(test) = &mut test {
@@ -1898,6 +1928,33 @@ impl Shared {
         }
     }
 
+    /// Shows a WLED light's own web page in a window of the desktop app.
+    fn open_light_page(&self, id: u32) -> Result<Option<String>, String> {
+        let (name, address) = {
+            let show = self.show.lock().unwrap();
+            let device = show
+                .devices
+                .iter()
+                .find(|d| d.id == id)
+                .ok_or("that light is not in the show")?;
+            if device.kind != darkrgb_core::DeviceKind::Wled || device.demo || device.address.is_empty() {
+                return Err("only a WLED light has a page of its own".into());
+            }
+            (device.name.clone(), device.address.clone())
+        };
+        let url = light_page(&address)?;
+        let open = self
+            .windows
+            .get()
+            .ok_or("a light's page opens in a window of its own only in the desktop app")?;
+        open(PageWindow {
+            key: format!("light-{id}"),
+            title: format!("{name} · WLED"),
+            url,
+        })?;
+        Ok(None)
+    }
+
     fn add_device(&self, address: &str) -> Result<Option<String>, String> {
         let (host, http_port) = wled::parse_address(address)?;
         let info = wled::fetch_info(&host, http_port, Duration::from_secs(4))?;
@@ -3231,5 +3288,52 @@ mod tests {
         assert_eq!(show, Show::default());
         assert!(notice.unwrap().contains("newer version"));
         assert!(path.with_extension("json.bak").exists());
+    }
+
+    #[test]
+    fn a_wled_lights_page_opens_in_a_window_of_the_desktop_app() {
+        assert_eq!(light_page("192.168.1.50").unwrap(), "http://192.168.1.50/");
+        assert_eq!(
+            light_page("http://wled-desk.local/").unwrap(),
+            "http://wled-desk.local/"
+        );
+        assert_eq!(
+            light_page("wled-desk.local:8080").unwrap(),
+            "http://wled-desk.local:8080/"
+        );
+        assert!(light_page("https://192.168.1.50").is_err());
+        assert!(light_page("not an address").is_err());
+
+        let mut show = Show::default();
+        let strip = show.add_device(Device::wled("Desk strip", "192.168.1.50", 4048, 30), None);
+        let controller = Device {
+            kind: darkrgb_core::DeviceKind::Sacn,
+            ..Device::wled("Pixels", "192.168.1.60", 4048, 30)
+        };
+        let pixels = show.add_device(controller, None);
+        let shared = Shared::new(show, None, None);
+        let open = |id| shared.execute(&Command::OpenLightPage { id });
+        // The engine on its own, whose page is in a browser, opens none.
+        assert!(open(strip).unwrap_err().contains("desktop app"));
+
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let heard = asked.clone();
+        let opener: WindowOpener = Arc::new(move |page| {
+            heard.lock().unwrap().push(page);
+            Ok(())
+        });
+        let _ = shared.windows.set(opener);
+        assert_eq!(open(strip), Ok(None));
+        let expected = PageWindow {
+            key: format!("light-{strip}"),
+            title: "Desk strip · WLED".into(),
+            url: "http://192.168.1.50/".into(),
+        };
+        assert_eq!(*asked.lock().unwrap(), vec![expected]);
+        assert!(open(pixels).unwrap_err().contains("only a WLED light"));
+        assert!(open(9999).unwrap_err().contains("not in the show"));
+        assert_eq!(asked.lock().unwrap().len(), 1, "nothing else was opened");
+        // Not part of the show: nothing to undo, no change saved.
+        assert!(commands::apply(&mut Show::default(), &Command::OpenLightPage { id: strip }).is_err());
     }
 }

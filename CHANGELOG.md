@@ -1,5 +1,16 @@
 # What's new
 
+## 0.18.0
+
+A WLED light's own page, from darkRGB.
+
+- **WLED page**, a button in each WLED light's settings in the Lights panel, and on its right-click menu.
+  It opens the light's own WLED page (its LED count, pins, Wi-Fi, power limit and the rest) without typing
+  its address. In the desktop app it opens in a darkRGB window of its own; links there that lead anywhere
+  else open in your browser. In a browser, or on a phone, it opens in a new tab.
+- In the desktop app, links that lead out of darkRGB, such as to a release page, now open in your browser.
+  Closing darkRGB's main window also closes any WLED windows left open.
+
 ## 0.17.1
 
 A new logo, and a fix to the top bar.

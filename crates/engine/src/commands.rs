@@ -977,6 +977,11 @@ pub enum Command {
         #[serde(default)]
         test: Option<darkrgb_core::test_pattern::Test>,
     },
+    /// Opens a WLED light's own web page in a window of the desktop app.
+    /// Not part of the show; only the computer darkRGB runs on may ask.
+    OpenLightPage {
+        id: u32,
+    },
     SetAudio {
         source: Option<String>,
         sensitivity: Option<f32>,
@@ -1522,6 +1527,7 @@ fn change(show: &mut Show, command: &Command) -> Result<(), String> {
         | Command::ForgetAllDevices => Err("that command needs the network".into()),
         Command::SetRun { .. } => Err("playing and stopping belong to the engine, not the show".into()),
         Command::SetTest { .. } => Err("test patterns belong to the engine, not the show".into()),
+        Command::OpenLightPage { .. } => Err("a light's page opens in a window, not in the show".into()),
         Command::TimelinePlay { .. }
         | Command::TimelineStop
         | Command::TimelineSeek { .. }
