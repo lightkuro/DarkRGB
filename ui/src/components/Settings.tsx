@@ -26,6 +26,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import changelog from "../../../CHANGELOG.md?raw";
 import {
   fullPref,
+  newSimplePref,
+  useNewSimple,
   engine,
   libraryOpen,
   perFrame,
@@ -96,13 +98,17 @@ const setFade = perFrame((fade: number) => engine.quiet({ type: "set_live", fade
 const setDynamics = perFrame((dynamics: number) => engine.quiet({ type: "set_audio", dynamics }));
 const setLead = perFrame((lead_ms: number) => engine.quiet({ type: "set_audio", lead_ms }));
 
-/** A setting with its explanation underneath. */
+/** A setting with its explanation underneath; in NewSimple, behind an (i). */
 function Row({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  const fresh = useNewSimple();
   return (
     <div className="setting">
       <div className="setting-text">
-        <span className="setting-title">{title}</span>
-        {hint && <span className="hint">{hint}</span>}
+        <span className="setting-title">
+          {title}
+          {fresh && hint && <InfoTip label={`About ${title.toLowerCase()}`}>{hint}</InfoTip>}
+        </span>
+        {hint && !fresh && <span className="hint">{hint}</span>}
       </div>
       <div className="setting-control">{children}</div>
     </div>
@@ -111,35 +117,50 @@ function Row({ title, hint, children }: { title: string; hint?: string; children
 
 function General() {
   const full = useFull();
+  const fresh = useNewSimple();
+  const layout = fresh ? "new" : full ? "full" : "simple";
+  const choose = (next: "simple" | "full" | "new") => {
+    newSimplePref.set(next === "new");
+    if (next !== "new") fullPref.set(next === "full");
+  };
   return (
     <>
       <div className="field">
         <span className="field-head">
-          <span>Layout</span>
+          <span>
+            Layout
+            <InfoTip label="About the layouts">
+              Simple has what most shows need. Full has every control. NewSimple is an experiment: a cleaner layout
+              with four places and bigger type.
+            </InfoTip>
+          </span>
         </span>
         <div className="segmented" role="radiogroup" aria-label="Layout">
-          <button
-            type="button"
-            role="radio"
-            aria-checked={!full}
-            className={full ? "" : "selected"}
-            onClick={() => fullPref.set(false)}
-          >
-            Simple
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={full}
-            className={full ? "selected" : ""}
-            onClick={() => fullPref.set(true)}
-          >
-            Full
-          </button>
+          {(
+            [
+              ["simple", "Simple"],
+              ["full", "Full"],
+              ["new", "NewSimple"],
+            ] as const
+          ).map(([id, name]) => (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={layout === id}
+              className={layout === id ? "selected" : ""}
+              onClick={() => choose(id)}
+            >
+              {name}
+              {id === "new" && <span className="beta-tag">Beta</span>}
+            </button>
+          ))}
         </div>
       </div>
       <p className="hint">
-        {full
+        {fresh
+          ? "NewSimple is an experiment and may change. Its All settings buttons reach every control."
+          : full
           ? "Full shows every control: folders and groups, which part of the sound an effect hears, how effects mix, keys on everything, and every setting."
           : "Simple shows what most shows need and looks after the rest. Full adds folders and groups, which part of the sound an effect hears, how effects mix, keys on everything, and every setting."}{" "}
         Nothing in a show is lost by switching. This choice is kept on this device.

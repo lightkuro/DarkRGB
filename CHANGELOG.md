@@ -1,5 +1,32 @@
 # What's new
 
+## 0.20.0
+
+Extensions you can switch off, a WLED light's page one click away, and NewSimple, a new layout to try.
+
+- **Extensions**, a new page in Settings: optional parts of darkRGB, each with a switch, to turn off one that
+  causes trouble on your computer. Off, it stops working in the background as well as leaving the screen:
+  - Find WLED lights: the search on the network stops.
+  - MIDI controllers: darkRGB lets go of them and leaves MIDI alone.
+  - OpenRGB and USB strips: those lights stay in the show but are sent nothing, and their connections and
+    ports are closed. Adding them is hidden.
+  - Tailscale: darkRGB stops listening on the Tailscale address.
+  - Beat This!: darkRGB's own beat finder reads the songs.
+  - Tempo lookup: nothing is sent to GetSongBPM.
+  - WLED page windows: a light's page opens in your browser instead.
+  - Test patterns: hidden, and any showing stops.
+
+  Each is on until switched off. The choice is kept on this computer, and only this computer can change it.
+- **A globe on each WLED light** in the Lights panel opens its own WLED page in your browser in one click, with
+  no address to type. In the desktop app it opens in your computer's browser; "In a window" in the light's
+  settings still opens it in a darkRGB window.
+- **NewSimple** (Beta), a third choice of layout in Settings, General, off unless you choose it. Four places,
+  Scenes, Effects, Lights and Music, in a rail on the left or tabs at the bottom of a phone. Big type and big
+  buttons; explanations wait behind an (i). Scenes are tiles in their colours, beside the brightness, the
+  tempo with Tap, and Autopilot. Effects shows each effect's main settings, with "All settings" for the rest.
+  Lights are cards with their state, the globe and a switch; a tap opens everything about the light. Settings
+  in NewSimple also keeps its explanations behind an (i). Nothing in a show changes by switching.
+
 ## 0.19.0
 
 A light's number of LEDs can be changed after it is added, and darkRGB works over Tailscale.

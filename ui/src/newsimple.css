@@ -1,0 +1,1509 @@
+/* NewSimple: the experimental layout. Bigger type, fewer lines, more air.
+   Everything here is kept inside .app.ns so the other layouts are untouched. */
+
+.app.ns {
+  --ns-card: #12151c;
+  --ns-card-2: #1a1e27;
+  --ns-hair: rgba(255, 255, 255, 0.07);
+  --ns-r: 18px;
+  --ns-r-ctl: 12px;
+  /* Always the window's height: the page inside scrolls, never the window. */
+  height: 100%;
+  min-height: 0;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+body:has(.app.ns) {
+  overflow: hidden;
+}
+
+.app.ns .ns-grow {
+  flex: 1;
+}
+
+.app.ns .ns-hidden {
+  display: none;
+}
+
+/* ----------------------------------------------------------- header */
+
+.ns-header {
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 64px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--ns-hair);
+  background: var(--panel);
+}
+
+.ns-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: 44px;
+  padding: 0 12px 0 6px;
+  border: 0;
+  border-radius: var(--ns-r-ctl);
+  background: none;
+  color: var(--text);
+}
+
+.ns-brand:hover {
+  background: var(--ns-card-2);
+}
+
+.ns-brand .logo {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+}
+
+.ns-show-name {
+  overflow: hidden;
+  max-width: 32ch;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 18px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.ns-brand svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.ns-history {
+  display: flex;
+  gap: 2px;
+}
+
+.ns-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ns-r-ctl);
+  background: none;
+  color: var(--muted);
+}
+
+.ns-icon:hover:not(:disabled) {
+  background: var(--ns-card-2);
+  color: var(--text);
+}
+
+.ns-icon:disabled {
+  opacity: 0.35;
+}
+
+.ns-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--ns-card-2);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ns-chip.bad {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.ns-beat {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.ns-beat.quiet {
+  background: var(--faint);
+}
+
+.ns-transport {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ns-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 20px 0 16px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.ns-play.on {
+  background: var(--ns-card-2);
+  color: var(--text);
+}
+
+.ns-round {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ns-card-2);
+  color: var(--text);
+}
+
+.ns-round.on {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.ns-round.warn {
+  background: var(--danger);
+  color: #fff;
+}
+
+/* ------------------------------------------------------- body and nav */
+
+.ns-body {
+  grid-row: 3;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+}
+
+.ns-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 10px;
+  border-right: 1px solid var(--ns-hair);
+  background: var(--panel);
+}
+
+.ns-nav button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 12px 4px 10px;
+  border: 0;
+  border-radius: 16px;
+  background: none;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.ns-nav button:hover {
+  background: var(--ns-card);
+  color: var(--text);
+}
+
+.ns-nav button.on {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.ns-main {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 26px 30px 48px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+.ns-page {
+  max-width: 1280px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+}
+
+/* --------------------------------------------------- shared pieces */
+
+.ns-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ns-section-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  min-height: 44px;
+}
+
+.ns-section-head h2 {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.ns-head-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ns-pill,
+.ns-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 21px;
+  background: var(--ns-card-2);
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.ns-pill:hover:not(:disabled),
+.ns-button:hover:not(:disabled) {
+  background: #222734;
+}
+
+.ns-pill.icon {
+  width: 42px;
+  padding: 0;
+}
+
+.ns-pill.accent,
+.ns-button.accent {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.ns-pill.danger {
+  color: var(--danger);
+}
+
+.ns-pill.danger.armed {
+  background: var(--danger);
+  color: #fff;
+}
+
+.ns-pill.danger .armed-text {
+  font-size: 15px;
+}
+
+.ns-button {
+  height: 48px;
+  padding: 0 22px;
+  border-radius: var(--ns-r-ctl);
+  font-size: 16px;
+}
+
+.ns-button.big {
+  height: 56px;
+  min-width: 120px;
+  font-size: 17px;
+}
+
+.ns-card {
+  padding: 22px;
+  border-radius: var(--ns-r);
+  background: var(--ns-card);
+  box-shadow: inset 0 0 0 1px var(--ns-hair);
+}
+
+.ns-stage {
+  position: relative;
+  height: clamp(220px, 36vh, 420px);
+  border-radius: var(--ns-r);
+  overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--ns-hair);
+}
+
+.ns-stage.arrange {
+  height: clamp(240px, 40vh, 460px);
+}
+
+.ns-stage > .stage {
+  height: 100%;
+}
+
+.ns-stage .stage-foot {
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+}
+
+.ns-stage .stage-tools .tool {
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 19px;
+  background: rgba(23, 26, 34, 0.9);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 14px;
+}
+
+.ns-stage .tool.arrange.active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.ns-stage .stage-stats {
+  font-size: 13px;
+}
+
+.ns-stage .stage-banner {
+  font-size: 14px;
+}
+
+.ns-stage .stage.still {
+  cursor: default;
+}
+
+/* A show with no lights: the questions fill the frame. */
+.ns-stage:has(.stage-empty) {
+  height: auto;
+  overflow: visible;
+}
+
+.ns-stage .stage:has(.stage-empty) {
+  height: auto;
+  background: var(--ns-card);
+}
+
+.ns-stage .stage:has(.stage-empty) :is(.stage-canvas, .stage-overlay, .stage-foot) {
+  display: none;
+}
+
+.ns-stage .stage-empty {
+  position: static;
+  transform: none;
+  width: auto;
+  max-width: 640px;
+  max-height: none;
+  margin: 0 auto;
+  padding: 28px 24px;
+  background: none;
+  box-shadow: none;
+}
+
+.ns-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 14px 12px 18px;
+  border-radius: var(--ns-r);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 15px;
+}
+
+.ns-banner > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ns-callout {
+  padding: 12px 14px;
+  border-radius: var(--ns-r-ctl);
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.ns-quiet {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.ns-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 40px 20px;
+  border-radius: var(--ns-r);
+  background: var(--ns-card);
+  box-shadow: inset 0 0 0 1px var(--ns-hair);
+  color: var(--muted);
+  text-align: center;
+}
+
+.ns-empty h3 {
+  color: var(--text);
+  font-size: 19px;
+  font-weight: 650;
+}
+
+.ns-empty.small {
+  padding: 26px 16px;
+}
+
+.ns-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* ------------------------------------------------------- scenes */
+
+.ns-top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 18px;
+}
+
+.ns-top-side {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.ns-bright {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: var(--ns-r);
+  background: var(--ns-card);
+  box-shadow: inset 0 0 0 1px var(--ns-hair);
+  color: var(--muted);
+}
+
+.ns-bright-slider {
+  flex: 1;
+}
+
+.ns-bright output {
+  min-width: 3.4em;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.ns-tempo {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 14px 14px 20px;
+  border-radius: var(--ns-r);
+  background: var(--ns-card);
+  box-shadow: inset 0 0 0 1px var(--ns-hair);
+}
+
+.ns-tempo-read {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.ns-tempo-number {
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.ns-tempo-number.none {
+  color: var(--faint);
+  font-weight: 400;
+}
+
+.ns-tempo-unit {
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ns-tempo-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ns-tempo-buttons {
+  flex: 1;
+  justify-content: flex-end;
+}
+
+.ns-auto {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px 16px 20px;
+  border-radius: var(--ns-r);
+  background: var(--ns-card);
+  box-shadow: inset 0 0 0 1px var(--ns-hair);
+}
+
+.ns-auto-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ns-auto-name {
+  display: flex;
+  align-items: center;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.ns-auto-sub {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.ns-stage.cards {
+  height: auto;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 12px;
+  background: var(--stage);
+}
+
+.ns-scene-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(176px, 1fr));
+  gap: 14px;
+}
+
+.ns-scene {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  min-height: 118px;
+  padding: 10px 10px 14px;
+  border: 0;
+  border-radius: var(--ns-r);
+  background: var(--ns-card);
+  box-shadow: inset 0 0 0 1px var(--ns-hair);
+  color: var(--text);
+  text-align: left;
+  transition: transform 0.08s ease-out;
+}
+
+.ns-scene:hover {
+  background: var(--ns-card-2);
+}
+
+.ns-scene:active {
+  transform: scale(0.98);
+}
+
+.ns-scene.on {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.ns-scene.waiting {
+  box-shadow: inset 0 0 0 2px var(--teal);
+}
+
+.ns-scene-swatch {
+  height: 56px;
+  border-radius: 11px;
+}
+
+.ns-scene-name {
+  padding: 0 6px;
+  font-size: 16px;
+  font-weight: 650;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ns-badge {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.ns-badge.quiet {
+  background: rgba(9, 10, 13, 0.75);
+  color: var(--text);
+}
+
+.ns-scene-add {
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  color: var(--muted);
+}
+
+.ns-scene-add .ns-scene-name {
+  font-weight: 600;
+}
+
+/* ------------------------------------------------------ effects */
+
+.ns-split {
+  display: grid;
+  grid-template-columns: minmax(320px, 440px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.ns-split-side {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.ns-effects-page .ns-stage {
+  height: clamp(180px, 28vh, 300px);
+}
+
+.ns-layer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ns-layer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px 8px 8px;
+  border-radius: 16px;
+  background: var(--ns-card);
+  box-shadow: inset 0 0 0 1px var(--ns-hair);
+}
+
+.ns-layer.on {
+  background: var(--ns-card-2);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.ns-layer-main {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 14px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+
+.ns-layer-thumb {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+}
+
+.ns-layer-text {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.ns-layer-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.ns-layer-colours {
+  height: 6px;
+  border-radius: 3px;
+}
+
+.ns-layer.off .ns-layer-main {
+  opacity: 0.5;
+}
+
+.ns-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  position: sticky;
+  top: 0;
+}
+
+.ns-editor-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.ns-editor-thumb {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+}
+
+.ns-editor-title {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+
+.ns-editor-title h2 {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.ns-controls {
+  display: grid;
+  gap: 22px;
+}
+
+.ns-editor-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 18px;
+  border-top: 1px solid var(--ns-hair);
+}
+
+/* ------------------------------------------------------- lights */
+
+.ns-send {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 6px 0 16px;
+  border-radius: 21px;
+  background: var(--ns-card-2);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ns-found {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--ns-r);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.ns-found svg {
+  color: var(--accent);
+}
+
+.ns-found-go {
+  color: var(--accent);
+}
+
+.ns-light-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 14px;
+}
+
+.ns-light {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--ns-r);
+  background: var(--ns-card);
+  box-shadow: inset 0 0 0 1px var(--ns-hair);
+}
+
+.ns-light-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  text-align: left;
+}
+
+.ns-light-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--ns-card-2);
+  color: var(--muted);
+}
+
+.ns-light.ok .ns-light-icon {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.ns-light-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ns-light-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.ns-light-sub {
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.ns-light-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+}
+
+.ns-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 550;
+}
+
+.ns-status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--faint);
+}
+
+.ns-status.ok .ns-status-dot {
+  background: var(--ok);
+}
+
+.ns-status.bad {
+  color: var(--danger);
+}
+
+.ns-status.bad .ns-status-dot {
+  background: var(--danger);
+}
+
+.ns-status.wait .ns-status-dot {
+  background: var(--accent);
+}
+
+.ns-light-foot .icon-button.light-page-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 20px;
+  background: var(--ns-card-2);
+  color: var(--text);
+}
+
+.ns-light-foot .icon-button.light-page-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.ns-light-add {
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 140px;
+  border: 0;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  color: var(--muted);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ns-light-add:hover {
+  color: var(--text);
+  background: var(--ns-card);
+}
+
+.ns-add {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ns-add h3 {
+  display: flex;
+  align-items: center;
+  margin-top: 6px;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.ns-disclose {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 52px;
+  margin-top: 6px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: var(--ns-r-ctl);
+  background: var(--ns-card-2);
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ns-disclose[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.ns-more {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* -------------------------------------------------------- music */
+
+.ns-music-page {
+  max-width: 860px;
+}
+
+/* -------------------------------------------------------- panels */
+
+.ns-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  justify-content: flex-end;
+  background: rgba(0, 0, 0, 0.5);
+  animation: ns-dim 0.18s ease-out;
+}
+
+.ns-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(500px, 100vw);
+  height: 100%;
+  background: var(--panel);
+  box-shadow: -1px 0 0 var(--ns-hair), -24px 0 60px rgba(0, 0, 0, 0.5);
+  outline: none;
+  animation: ns-in-right 0.22s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+
+.ns-panel.wide {
+  width: min(820px, 100vw);
+}
+
+.ns-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 14px 10px 24px;
+}
+
+.ns-panel-head h2 {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.ns-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 24px 32px;
+}
+
+@keyframes ns-in-right {
+  from {
+    transform: translateX(40px);
+    opacity: 0;
+  }
+}
+
+@keyframes ns-in-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes ns-dim {
+  from {
+    background: rgba(0, 0, 0, 0);
+  }
+}
+
+.ns-form {
+  display: grid;
+  gap: 18px;
+}
+
+.ns-field {
+  display: grid;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* ----------------------------------- the shared controls, made larger */
+
+.app.ns :is(.ns-controls, .ns-full-body, .ns-music, .ns-add) {
+  font-size: 15px;
+}
+
+.app.ns .ns-full-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.app.ns .ns-full-body .device-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.app.ns :is(.ns-controls, .ns-panel-body, .ns-music) :is(.field-head, .field > span, .field.inline > span, label > span) {
+  font-size: 15px;
+}
+
+.app.ns :is(.ns-controls, .ns-panel-body, .ns-music) .hint {
+  font-size: 14px;
+}
+
+.app.ns :is(.ns-controls, .ns-panel-body, .ns-music) .segmented {
+  padding: 3px;
+  border-radius: var(--ns-r-ctl);
+}
+
+.app.ns :is(.ns-controls, .ns-panel-body, .ns-music) .segmented button {
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  font-size: 15px;
+}
+
+.app.ns :is(.ns-controls, .ns-panel-body, .ns-music, .ns-bright) .slider {
+  height: 28px;
+}
+
+.app.ns :is(.ns-controls, .ns-panel-body, .ns-music, .ns-bright) .slider::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+}
+
+.app.ns :is(.ns-controls, .ns-panel-body, .ns-music, .ns-bright) .slider::-moz-range-track,
+.app.ns :is(.ns-controls, .ns-panel-body, .ns-music, .ns-bright) .slider::-moz-range-progress {
+  height: 6px;
+  border-radius: 3px;
+}
+
+.app.ns :is(.ns-controls, .ns-panel-body, .ns-music, .ns-bright) .slider::-webkit-slider-thumb {
+  width: 22px;
+  height: 22px;
+  margin-top: -8px;
+}
+
+.app.ns :is(.ns-controls, .ns-panel-body, .ns-music, .ns-bright) .slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+}
+
+.app.ns .switch {
+  width: 46px;
+  height: 28px;
+  padding: 3px;
+  border-radius: 14px;
+}
+
+.app.ns .switch span {
+  width: 22px;
+  height: 22px;
+}
+
+.app.ns .switch.on span {
+  transform: translateX(18px);
+}
+
+.app.ns :is(.ns-panel-body, .ns-music, .ns-controls) :is(input:not([type="range"]):not([type="checkbox"]), select) {
+  min-height: 42px;
+  font-size: 15px;
+}
+
+.app.ns :is(.ns-panel-body, .ns-music, .ns-controls) .button {
+  min-height: 40px;
+  font-size: 15px;
+}
+
+.app.ns :is(.ns-panel-body, .ns-music, .ns-controls) .button.small {
+  min-height: 36px;
+  font-size: 14px;
+}
+
+.app.ns .ns-panel-body .effect-picker {
+  font-size: 14px;
+}
+
+.app.ns .ns-form input {
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--ns-r-ctl);
+  background: var(--bg);
+  font-size: 16px;
+}
+
+/* Inside panels: the shared rows and buttons at a readable size. */
+.app.ns .ns-panel-body .device-status {
+  padding: 0;
+  font-size: 15px;
+  font-weight: 550;
+}
+
+.app.ns .ns-panel-body .text-button {
+  font-size: 15px;
+  padding: 8px 8px;
+}
+
+.app.ns .ns-panel-body .connect-toggle {
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: var(--ns-r-ctl);
+  background: var(--ns-card);
+  color: var(--text);
+  font-size: 15px;
+}
+
+.app.ns .ns-panel-body .connect-toggle svg {
+  width: 18px;
+  height: 18px;
+}
+
+.app.ns .ns-panel-body .test-head {
+  display: none;
+}
+
+.app.ns .ns-panel-body .test-patterns {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.app.ns .ns-panel-body .test-choice {
+  padding: 10px 8px 9px;
+  border-radius: 10px;
+  font-size: 14px;
+}
+
+.app.ns .ns-panel-body .tile-name {
+  font-size: 13.5px;
+}
+
+.app.ns .ns-panel-body .picker-detail,
+.app.ns .ns-panel-body .picker-search input {
+  font-size: 15px;
+}
+
+/* The Settings window, a size up. */
+.app.ns .dialog.settings {
+  font-size: 14.5px;
+}
+
+.app.ns .settings-nav button {
+  min-height: 40px;
+  font-size: 15px;
+}
+
+.app.ns .settings-body .hint {
+  font-size: 13.5px;
+}
+
+.app.ns .settings-body .setting-title {
+  display: inline-flex;
+  align-items: center;
+  font-size: 15px;
+}
+
+.app.ns .settings-body .segmented button {
+  min-height: 34px;
+  font-size: 14px;
+}
+
+/* ----------------------------------------------------- mid widths */
+
+@media (max-width: 1100px) {
+  .ns-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ns-top-side {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  .ns-top-side > * {
+    flex: 1 1 260px;
+  }
+
+  .ns-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ns-editor {
+    position: static;
+  }
+}
+
+/* ---------------------------------------------------------- phones */
+
+@media (max-width: 700px) {
+  .app.ns {
+    font-size: 16px;
+  }
+
+  .ns-header {
+    gap: 6px;
+    min-height: 56px;
+    padding: calc(6px + env(safe-area-inset-top)) 8px 6px 6px;
+  }
+
+  .ns-history,
+  .ns-help,
+  .ns-brand > svg {
+    display: none;
+  }
+
+  .ns-brand {
+    padding: 0 4px;
+  }
+
+  .ns-show-name {
+    font-size: 17px;
+  }
+
+  .ns-sound {
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .ns-sound > span:not(.ns-beat) {
+    display: none;
+  }
+
+  .ns-play {
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .ns-play span {
+    display: none;
+  }
+
+  .ns-round {
+    width: 40px;
+    height: 40px;
+  }
+
+  .ns-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+  }
+
+  .ns-nav {
+    grid-row: 2;
+    flex-direction: row;
+    justify-content: space-around;
+    gap: 0;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+    border-right: 0;
+    border-top: 1px solid var(--ns-hair);
+  }
+
+  .ns-nav button {
+    flex: 1;
+    padding: 8px 2px 6px;
+    font-size: 12.5px;
+  }
+
+  .ns-nav button.on {
+    background: none;
+  }
+
+  .ns-main {
+    grid-row: 1;
+    padding: 16px 14px 28px;
+  }
+
+  .ns-page {
+    gap: 20px;
+  }
+
+  .ns-section-head h2 {
+    font-size: 21px;
+  }
+
+  .ns-stage {
+    height: clamp(170px, 28dvh, 260px);
+  }
+
+  .ns-stage.arrange {
+    height: clamp(200px, 36dvh, 320px);
+  }
+
+  .ns-top-side {
+    flex-direction: column;
+  }
+
+  .ns-top-side > * {
+    flex: none;
+  }
+
+  .ns-tempo-number {
+    font-size: 34px;
+  }
+
+  .ns-tempo-buttons .ns-button.big {
+    min-width: 96px;
+    height: 52px;
+  }
+
+  .ns-scene-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .ns-scene {
+    min-height: 104px;
+  }
+
+  .ns-scene-swatch {
+    height: 46px;
+  }
+
+  .ns-badge {
+    top: 14px;
+    right: 14px;
+  }
+
+  .ns-light-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ns-light-add {
+    min-height: 72px;
+    flex-direction: row;
+  }
+
+  .ns-card {
+    padding: 18px 16px;
+  }
+
+  .ns-backdrop {
+    align-items: flex-end;
+  }
+
+  .ns-panel,
+  .ns-panel.wide {
+    width: 100%;
+    height: auto;
+    max-height: calc(100dvh - 36px - env(safe-area-inset-top));
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.5);
+    animation: ns-in-up 0.24s cubic-bezier(0.2, 0.9, 0.25, 1);
+  }
+
+  .ns-panel-head {
+    padding: 14px 8px 6px 18px;
+  }
+
+  .ns-panel-body {
+    padding: 6px 16px calc(24px + env(safe-area-inset-bottom));
+  }
+}
+
+/* The Beta mark on the NewSimple choice in Settings. */
+.beta-tag {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 700;
+}

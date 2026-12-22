@@ -91,7 +91,7 @@ const TOPICS: Topic[] = [
           "Brightness limit: the most this light will ever show.",
           "In the full layout: gamma, a power limit in amps, a delay to line it up with slower lights, the colour order for sACN and Art-Net, and smoother dim levels.",
           "The switch beside a light stops sending to it without removing it.",
-          "WLED page: a WLED light's own settings (its LED count, pins, Wi-Fi, power limit) without typing its address. In the desktop app it opens in a darkRGB window of its own; links in it that lead anywhere else open in your browser. In a browser or on a phone it opens in a new tab. It is also on the light's right-click menu.",
+          "WLED page: the globe on a WLED light's row opens its own settings (its LED count, pins, Wi-Fi, power limit) in your browser, without typing its address. In the desktop app, \"In a window\" in the light's settings opens it in a darkRGB window instead; links in it that lead anywhere else open in your browser. It is also on the light's right-click menu.",
           "While darkRGB sends to a WLED light, WLED shows what darkRGB sends: effects chosen on WLED's own page show only once darkRGB stops (Stop or Disconnect). Its settings pages work either way.",
         ],
       },
@@ -307,6 +307,36 @@ const TOPICS: Topic[] = [
           "Click the show's name for your library: open, start, copy, rename and delete shows.",
           "Effects, looks and palettes you keep are there too, to use in any show.",
           "A show can keep hours: lit from one time of day to another.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "layouts",
+    title: "Layouts, and NewSimple",
+    blocks: [
+      "Settings, General, has three layouts. Simple has what most shows need. Full has every control. NewSimple (Beta) is an experiment: a cleaner layout with big type and few words. A choice is kept on each device, and nothing in a show changes by switching.",
+      {
+        list: [
+          "NewSimple has four places: Scenes, Effects, Lights and Music. On a wide screen they are on the left; on a phone, at the bottom.",
+          "An (i) or (?) by something explains it when pressed.",
+          "Scenes: tap a tile to play it. Right-click a tile for more. Brightness, the tempo with Tap, and Autopilot are beside the preview.",
+          "Effects: pick an effect for its main settings. All settings has everything else.",
+          "Lights: the switch pauses a light, the globe opens its WLED page, and a tap on the light opens all of its settings.",
+        ],
+      },
+    ],
+  },
+  {
+    id: "extensions",
+    title: "Extensions: switching parts off",
+    blocks: [
+      "Settings, Extensions, lists optional parts of darkRGB, each with a switch. If one causes trouble on your computer, switch it off: it stops working in the background, not only on the screen, and the rest of darkRGB carries on without it. Lights and shows are kept.",
+      {
+        list: [
+          "Find WLED lights, MIDI controllers, OpenRGB, USB strips, Tailscale, Beat This!, Tempo lookup, WLED page windows and Test patterns.",
+          "OpenRGB and USB lights stay in the show while switched off, and are sent nothing.",
+          "The choice is kept on the computer darkRGB runs on. Other devices can see it but not change it.",
         ],
       },
     ],

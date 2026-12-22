@@ -60,7 +60,7 @@ import { ConfirmButton, IconButton, NameField, Slider, Switch } from "./ui";
 import { openMenu, SEPARATOR } from "./ContextMenu";
 import { TestPatterns } from "./TestPatterns";
 
-function describe(fixtures: Fixture[], device: Device): string {
+export function describe(fixtures: Fixture[], device: Device): string {
   const own = fixtures.filter((f) => f.device === device.id);
   const matrix = own.find((f) => f.shape.type === "matrix");
   if (own.length === 1 && matrix && matrix.shape.type === "matrix") {
@@ -69,7 +69,7 @@ function describe(fixtures: Fixture[], device: Device): string {
   return `${device.pixel_count} LEDs`;
 }
 
-function statusOf(device: Device, stats: DeviceStats | undefined, kindOff = false): { tone: string; text: string } {
+export function statusOf(device: Device, stats: DeviceStats | undefined, kindOff = false): { tone: string; text: string } {
   if (device.kind === "virtual") return { tone: "virtual", text: "Shown in the preview only. Nothing is sent anywhere." };
   if (kindOff) return { tone: "off", text: "Off in Settings, Extensions" };
   if (!device.enabled) return { tone: "off", text: "Paused" };
@@ -1082,6 +1082,151 @@ function LightPageButtons({ device }: { device: Device }) {
   );
 }
 
+/** Everything about one light: what it is sending, its page, name, size, shape and limits. */
+export function DeviceSettings({ device, show, stats }: { device: Device; show: Show; stats?: DeviceStats }) {
+  const own = show.fixtures.filter((f) => f.device === device.id);
+  const openrgbOn = useExtension("openrgb");
+  const serialOn = useExtension("serial");
+  const kindOff = (device.kind === "openrgb" && !openrgbOn) || (device.kind === "serial" && !serialOn);
+  const status = statusOf(device, stats, kindOff);
+  const full = useFull();
+  const virtual = device.kind === "virtual";
+  return (
+      <div className="device-settings">
+        <p className={`device-status ${status.tone}`}>{status.text}</p>
+        <LightPageButtons device={device} />
+        <NameField value={device.name} onCommit={(name) => engine.send({ type: "update_device", id: device.id, name })} />
+        <LightSize device={device} own={own} />
+        {own.length === 1 && (
+          <div className="field inline">
+            <span>Angle</span>
+            <AngleField fixture={own[0]!} />
+          </div>
+        )}
+        {own.length === 1 && own[0]!.shape.type === "strip" && (
+          <div className="field inline">
+            <span>Shape</span>
+            <button type="button" className="text-button" onClick={() => shaping.set(own[0]!.id)}>
+              {(own[0]!.path?.length ?? 0) >= 2 ? `${own[0]!.path!.length} corners` : "Straight"} · Change…
+            </button>
+          </div>
+        )}
+        {own.length === 1 && own[0]!.shape.type === "matrix" && (
+          <MatrixWiring fixture={own[0]!} full={full} wled={device.kind === "wled"} />
+        )}
+        {own.length === 1 && own[0]!.shape.type === "strip" && (own[0]!.path?.length ?? 0) < 2 && <AsMatrix fixture={own[0]!} />}
+        {(own.length > 1 || (own[0]?.path?.length ?? 0) < 2) && <Zones device={device} own={own} />}
+        {show.light_groups.length > 0 && (
+          <label className="field inline">
+            <span>Group</span>
+            <select
+              value={groupOf(show, device) ?? ""}
+              onChange={(e) => fileDevice(show, device.id, e.target.value === "" ? null : Number(e.target.value))}
+            >
+              <option value="">None</option>
+              {show.light_groups.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {(device.kind === "sacn" || device.kind === "artnet") && <PixelAddress device={device} />}
+        {device.kind === "serial" && <SerialPort device={device} />}
+        {(virtual || full) && <ConnectHardware device={device} />}
+        {!virtual && (
+          <>
+            <Slider
+              label="Brightness limit"
+              min={0}
+              max={1}
+              value={device.brightness}
+              format={(v) => `${Math.round(v * 100)}%`}
+              onChange={deviceSetter(device.id, "brightness")}
+            />
+            {full && (
+              <>
+                <Slider
+                  label="Gamma"
+                  min={1}
+                  max={3.5}
+                  step={0.05}
+                  value={device.gamma}
+                  onChange={deviceSetter(device.id, "gamma")}
+                />
+                <p className="hint">
+                  Gamma makes dim colours look right on LEDs. If colours look washed out, raise it; if dark
+                  shades vanish, lower it.
+                </p>
+                {(device.kind === "sacn" || device.kind === "artnet" || device.kind === "serial") && (
+                  <label className="field inline">
+                    <span>Colour order</span>
+                    <select
+                      aria-label="Colour order"
+                      value={device.order ?? "rgb"}
+                      onChange={(e) =>
+                        engine.send({ type: "update_device", id: device.id, order: e.target.value as ColourOrder })
+                      }
+                    >
+                      {ORDERS.map(([id, name]) => (
+                        <option key={id} value={id}>
+                          {name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <PowerLimit device={device} stats={stats} />
+                <Slider
+                  label="Delay"
+                  min={0}
+                  max={500}
+                  step={5}
+                  value={device.delay_ms ?? 0}
+                  format={(v) => (v === 0 ? "None" : `${Math.round(v)} ms`)}
+                  onChange={deviceSetter(device.id, "delay_ms")}
+                />
+                <p className="hint">Holds this light back to line it up with slower ones.</p>
+                <div className="field inline">
+                  <span>
+                    Smoother dim levels
+                    <span className="hint"> Finer steps in slow fades near black. Switch off if it shimmers.</span>
+                  </span>
+                  <Switch
+                    checked={device.dither ?? false}
+                    label="Smoother dim levels"
+                    onChange={(dither) => engine.send({ type: "update_device", id: device.id, dither })}
+                  />
+                </div>
+              </>
+            )}
+          </>
+        )}
+        <div className="device-footer">
+          <span className="hint">
+            {device.kind === "sacn" || device.kind === "artnet"
+              ? `${PROTOCOLS[device.kind]} · ${universesText(device)}`
+              : device.kind === "openrgb"
+                ? `OpenRGB · device ${(device.universe ?? 0) + 1}`
+                : device.kind === "serial"
+                ? `Serial · Adalight · ${baudOf(device).toLocaleString()} baud`
+                : device.version
+                ? `WLED ${device.version}`
+                : ""}
+          </span>
+          <ConfirmButton
+            label="Remove this light"
+            confirmLabel="Remove?"
+            onConfirm={() => engine.send({ type: "remove_device", id: device.id })}
+          >
+            <Trash2 size={15} />
+          </ConfirmButton>
+        </div>
+      </div>
+  );
+}
+
 function DeviceRow({
   device,
   show,
@@ -1105,7 +1250,6 @@ function DeviceRow({
   const serialOn = useExtension("serial");
   const kindOff = (device.kind === "openrgb" && !openrgbOn) || (device.kind === "serial" && !serialOn);
   const status = statusOf(device, stats, kindOff);
-  const full = useFull();
   const virtual = device.kind === "virtual";
   const matrix = own.some((f) => f.shape.type === "matrix");
   const opening = usePageOpening();
@@ -1179,140 +1323,7 @@ function DeviceRow({
           />
         )}
       </div>
-      {open && (
-        <div className="device-settings">
-          <p className={`device-status ${status.tone}`}>{status.text}</p>
-          <LightPageButtons device={device} />
-          <NameField value={device.name} onCommit={(name) => engine.send({ type: "update_device", id: device.id, name })} />
-          <LightSize device={device} own={own} />
-          {own.length === 1 && (
-            <div className="field inline">
-              <span>Angle</span>
-              <AngleField fixture={own[0]!} />
-            </div>
-          )}
-          {own.length === 1 && own[0]!.shape.type === "strip" && (
-            <div className="field inline">
-              <span>Shape</span>
-              <button type="button" className="text-button" onClick={() => shaping.set(own[0]!.id)}>
-                {(own[0]!.path?.length ?? 0) >= 2 ? `${own[0]!.path!.length} corners` : "Straight"} · Change…
-              </button>
-            </div>
-          )}
-          {own.length === 1 && own[0]!.shape.type === "matrix" && (
-            <MatrixWiring fixture={own[0]!} full={full} wled={device.kind === "wled"} />
-          )}
-          {own.length === 1 && own[0]!.shape.type === "strip" && (own[0]!.path?.length ?? 0) < 2 && <AsMatrix fixture={own[0]!} />}
-          {(own.length > 1 || (own[0]?.path?.length ?? 0) < 2) && <Zones device={device} own={own} />}
-          {show.light_groups.length > 0 && (
-            <label className="field inline">
-              <span>Group</span>
-              <select
-                value={groupOf(show, device) ?? ""}
-                onChange={(e) => fileDevice(show, device.id, e.target.value === "" ? null : Number(e.target.value))}
-              >
-                <option value="">None</option>
-                {show.light_groups.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          {(device.kind === "sacn" || device.kind === "artnet") && <PixelAddress device={device} />}
-          {device.kind === "serial" && <SerialPort device={device} />}
-          {(virtual || full) && <ConnectHardware device={device} />}
-          {!virtual && (
-            <>
-              <Slider
-                label="Brightness limit"
-                min={0}
-                max={1}
-                value={device.brightness}
-                format={(v) => `${Math.round(v * 100)}%`}
-                onChange={deviceSetter(device.id, "brightness")}
-              />
-              {full && (
-                <>
-                  <Slider
-                    label="Gamma"
-                    min={1}
-                    max={3.5}
-                    step={0.05}
-                    value={device.gamma}
-                    onChange={deviceSetter(device.id, "gamma")}
-                  />
-                  <p className="hint">
-                    Gamma makes dim colours look right on LEDs. If colours look washed out, raise it; if dark
-                    shades vanish, lower it.
-                  </p>
-                  {(device.kind === "sacn" || device.kind === "artnet" || device.kind === "serial") && (
-                    <label className="field inline">
-                      <span>Colour order</span>
-                      <select
-                        aria-label="Colour order"
-                        value={device.order ?? "rgb"}
-                        onChange={(e) =>
-                          engine.send({ type: "update_device", id: device.id, order: e.target.value as ColourOrder })
-                        }
-                      >
-                        {ORDERS.map(([id, name]) => (
-                          <option key={id} value={id}>
-                            {name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  <PowerLimit device={device} stats={stats} />
-                  <Slider
-                    label="Delay"
-                    min={0}
-                    max={500}
-                    step={5}
-                    value={device.delay_ms ?? 0}
-                    format={(v) => (v === 0 ? "None" : `${Math.round(v)} ms`)}
-                    onChange={deviceSetter(device.id, "delay_ms")}
-                  />
-                  <p className="hint">Holds this light back to line it up with slower ones.</p>
-                  <div className="field inline">
-                    <span>
-                      Smoother dim levels
-                      <span className="hint"> Finer steps in slow fades near black. Switch off if it shimmers.</span>
-                    </span>
-                    <Switch
-                      checked={device.dither ?? false}
-                      label="Smoother dim levels"
-                      onChange={(dither) => engine.send({ type: "update_device", id: device.id, dither })}
-                    />
-                  </div>
-                </>
-              )}
-            </>
-          )}
-          <div className="device-footer">
-            <span className="hint">
-              {device.kind === "sacn" || device.kind === "artnet"
-                ? `${PROTOCOLS[device.kind]} · ${universesText(device)}`
-                : device.kind === "openrgb"
-                  ? `OpenRGB · device ${(device.universe ?? 0) + 1}`
-                  : device.kind === "serial"
-                  ? `Serial · Adalight · ${baudOf(device).toLocaleString()} baud`
-                  : device.version
-                  ? `WLED ${device.version}`
-                  : ""}
-            </span>
-            <ConfirmButton
-              label="Remove this light"
-              confirmLabel="Remove?"
-              onConfirm={() => engine.send({ type: "remove_device", id: device.id })}
-            >
-              <Trash2 size={15} />
-            </ConfirmButton>
-          </div>
-        </div>
-      )}
+      {open && <DeviceSettings device={device} show={show} stats={stats} />}
     </li>
   );
 }
@@ -1500,7 +1511,7 @@ export function AddByAddress({ autoFocus }: { autoFocus?: boolean }) {
  * refreshes once a second, so a device added a moment ago is also checked
  * against the show itself; otherwise it could be clicked twice.
  */
-function useFound(): Discovered[] {
+export function useFound(): Discovered[] {
   const status = useStatus();
   const show = useShow();
   const known = new Set(show?.devices.map((d) => d.mac?.toLowerCase()).filter(Boolean));
@@ -1543,7 +1554,7 @@ export function FoundDevices() {
  * The lights in and around a computer, by way of the OpenRGB program:
  * it is asked what it has, and each of its devices becomes a light.
  */
-function AddOpenRgb() {
+export function AddOpenRgb() {
   const [open, setOpen] = useState(false);
   const [address, setAddress] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1849,7 +1860,7 @@ export function AddPixels() {
 }
 
 /** A light that exists only in the preview, for planning a layout. */
-function AddVirtual() {
+export function AddVirtual() {
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [kind, setKind] = useState<"strip" | "matrix">("strip");

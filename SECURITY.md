@@ -10,7 +10,8 @@
   tablet can open the interface. If the computer is on Tailscale it listens on its Tailscale address too
   (100.64.0.0/10, and only on Tailscale's own network interface: internet providers use the same range for
   addresses their customers share), so your devices on Tailscale can open it from anywhere. They need the
-  code like any other device; Tailscale's own access rules apply first. It starts and stops the moment it is switched; switching it off closes
+  code like any other device; Tailscale's own access rules apply first. Switching Tailscale off in
+  Settings, Extensions, stops darkRGB listening there. It starts and stops the moment it is switched; switching it off closes
   every other device's connection at once.
 - Another device must first give a six-digit code shown on the computer (typed, or in the link a QR code
   opens). It is then handed a random token of its own in a cookie scripts cannot read, and is remembered

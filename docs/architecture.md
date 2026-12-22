@@ -358,6 +358,28 @@ effects mix, links, keys on effects, frame rate, and the details of autopilot. T
 Nothing a show already uses is hidden: a key, a link or a fade that is set shows in the simple layout too. Effects also carry a category,
 which groups them in the picker.
 
+A third layout, NewSimple (`ui/src/components/NewSimple.tsx`, styles in `ui/src/newsimple.css`, all under
+`.app.ns`), is an experiment chosen by its own per-device setting (`darkrgb.newSimple`), off by default. It
+has four places (Scenes, Effects, Lights, Music), bigger type and controls, and puts explanations behind an
+(i) (`InfoTip` in `ui.tsx`). It is built from the same parts as the others where it can: the stage, the
+effect picker, a layer's controls (`ParamControl`, `SoundControls`, `LayerBody` for "All settings"), a light's
+settings (`DeviceSettings`), the test patterns and the music player. Panels slide in from the right, or up
+from the bottom on a phone. It sends the same commands, so a show made in one layout plays the same in any.
+
+### Extensions
+
+Optional parts of darkRGB can be switched off on a computer where one causes trouble
+(`crates/engine/src/extensions.rs`): finding WLED lights (mDNS), MIDI, OpenRGB, serial strips, Tailscale,
+Beat This!, tempo lookup, WLED page windows and test patterns. Which are off is a `watch` channel on
+`Shared` (`Switched`, a bit for each), kept in `patterns.json` as `extensions_off`, a list of names, so a
+name added or dropped by another version does no harm. `SetExtension` is refused from other devices.
+Off means off in the engine, not only hidden: discovery's `Discovery` is dropped from `Shared` (its thread
+holds the engine weakly) and started again when switched on; the MIDI thread closes its ports and idles;
+the render loop tells `Outputs::set_off` which kinds of light get nothing, which also closes their OpenRGB
+connections and serial ports; the listeners for other devices leave out the Tailscale address
+(`scan::pick_local`); `beat_finder_dir` gives none; and the commands that need an extension that is off are
+refused with a message that says where to switch it on. The page is told which are on in `status`.
+
 ### Effects
 
 - An effect is a function of time, audio features, parameters and pixel positions that writes colours.

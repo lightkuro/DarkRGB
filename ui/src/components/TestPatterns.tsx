@@ -170,12 +170,12 @@ function Stepper({
   );
 }
 
-export function TestPatterns() {
+export function TestPatterns({ startOpen = false }: { startOpen?: boolean } = {}) {
   const show = useShow();
   const live = useLive();
   const picked = useSelection();
   const active = live.test ?? null;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   // What was last set for each kind, so going back to one keeps it.
   const [last, setLast] = useState<Partial<Record<Kind, TestPattern>>>({});
   const [walking, setWalking] = useState(false);

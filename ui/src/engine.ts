@@ -1450,6 +1450,18 @@ export class Pref<T> {
 export const fullPref = new Pref<boolean>("darkrgb.advanced", false);
 export const useFull = () => useSyncExternalStore(fullPref.subscribe, fullPref.get);
 
+/**
+ * The experimental NewSimple layout, in place of Simple and Full: off
+ * unless chosen in Settings, General. Kept per browser, like the others.
+ */
+export const newSimplePref = new Pref<boolean>("darkrgb.newSimple", false);
+export const useNewSimple = () => useSyncExternalStore(newSimplePref.subscribe, newSimplePref.get);
+
+/** The place open in NewSimple. */
+export type NsPlace = "scenes" | "effects" | "lights" | "music";
+export const nsPlacePref = new Pref<NsPlace>("darkrgb.ns.place", "scenes");
+export const useNsPlace = () => useSyncExternalStore(nsPlacePref.subscribe, nsPlacePref.get);
+
 /** Building the show, or performing it with the panels out of the way. */
 export type View = "edit" | "live" | "timeline";
 export const viewPref = new Pref<View>("darkrgb.view", "edit");

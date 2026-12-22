@@ -9,7 +9,19 @@ import { ScenesBar } from "./components/ScenesBar";
 import { Settings } from "./components/Settings";
 import { Stage } from "./components/Stage";
 import { TopBar } from "./components/TopBar";
-import { engine, useConnected, useFull, useNeedsCode, useShow, useStageMode, useStatus, useToasts, useView } from "./engine";
+import {
+  engine,
+  useConnected,
+  useFull,
+  useNeedsCode,
+  useNewSimple,
+  useShow,
+  useStageMode,
+  useStatus,
+  useToasts,
+  useView,
+} from "./engine";
+import { NewSimple } from "./components/NewSimple";
 import { PairScreen } from "./components/PairScreen";
 import { ShapeEditor } from "./components/ShapeEditor";
 import { SceneManager } from "./components/ScenePanel";
@@ -50,6 +62,7 @@ export function App() {
   const phone = usePhone();
   const tab = usePhoneTab();
   const full = useFull();
+  const fresh = useNewSimple();
   useEffect(() => engine.connect(), []);
   useEffect(() => startKeys(), []);
   useEffect(() => startSongPlayer(), []);
@@ -88,6 +101,8 @@ export function App() {
       )}
     </>
   );
+
+  if (fresh) return <NewSimple notice={notice} overlays={overlays} />;
 
   if (phone) {
     return (

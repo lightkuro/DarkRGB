@@ -1989,11 +1989,7 @@ impl Shared {
         match extension {
             Extension::Discovery => self.apply_discovery(),
             // A test showing now ends with it.
-            Extension::TestPatterns if !on => {
-                if self.live.lock().unwrap().test.take().is_some() {
-                    self.bump_live();
-                }
-            }
+            Extension::TestPatterns if !on && self.live.lock().unwrap().test.take().is_some() => self.bump_live(),
             // The rest look at the switch as they go: the MIDI listener,
             // the lights' outputs, the listeners for other devices, the
             // beat finder and the commands above.

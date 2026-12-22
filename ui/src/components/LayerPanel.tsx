@@ -154,7 +154,7 @@ function bandName(band: Band, hello: Hello): string {
 /** Colours a new palette of one's own starts from. */
 const STARTER = ["#ff3b30", "#ffffff"];
 
-function PalettePicker({ value, onChange, label }: { value: string; onChange: (id: string) => void; label: string }) {
+export function PalettePicker({ value, onChange, label }: { value: string; onChange: (id: string) => void; label: string }) {
   const palettes = useHello()?.palettes ?? [];
   const library = useLibrary();
   const [open, setOpen] = useState(false);
@@ -329,7 +329,7 @@ function PalettePicker({ value, onChange, label }: { value: string; onChange: (i
   );
 }
 
-function ParamControl({ layer, spec, full }: { layer: Layer; spec: ParamSpec; full: boolean }) {
+export function ParamControl({ layer, spec, full }: { layer: Layer; spec: ParamSpec; full: boolean }) {
   const value: ParamValue = layer.params[spec.id] ?? spec.default;
   const set = (next: ParamValue) => engine.send({ type: "set_param", layer: layer.id, param: spec.id, value: next });
 
@@ -860,7 +860,7 @@ function numberSenderPair(layer: number) {
   return send;
 }
 
-function SoundControls({ layer, hello, advanced }: { layer: Layer; hello: Hello; advanced: boolean }) {
+export function SoundControls({ layer, hello, advanced }: { layer: Layer; hello: Hello; advanced: boolean }) {
   const band = layer.sound.band;
   return (
     <div className="field">
@@ -978,7 +978,7 @@ function ScreenControls() {
   );
 }
 
-function LayerBody({
+export function LayerBody({
   layer,
   effect,
   show,
