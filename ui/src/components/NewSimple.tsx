@@ -32,6 +32,7 @@ import {
   LayoutGrid,
   X,
   Hand,
+  Zap,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -79,6 +80,7 @@ import { EffectPicker, EffectThumb } from "./EffectTiles";
 import { helpTopic } from "./Help";
 import { LayerBody, ParamControl, SoundControls, swatch } from "./LayerPanel";
 import { LightCards } from "./LightCards";
+import { LivePads } from "./LivePads";
 import { PlayerBody } from "./Music";
 import { managingScenes } from "./ScenePanel";
 import { Stage } from "./Stage";
@@ -87,6 +89,7 @@ import { ConfirmButton, InfoTip, Slider, Switch } from "./ui";
 
 const PLACES: { id: NsPlace; name: string; icon: ReactNode }[] = [
   { id: "scenes", name: "Scenes", icon: <LayoutGrid size={22} /> },
+  { id: "pads", name: "Pads", icon: <Zap size={22} /> },
   { id: "effects", name: "Effects", icon: <Sparkles size={22} /> },
   { id: "lights", name: "Lights", icon: <Lightbulb size={22} /> },
   { id: "music", name: "Music", icon: <ListMusic size={22} /> },
@@ -117,7 +120,9 @@ export function NewSimple({ notice, overlays }: { notice: ReactNode; overlays: R
         <Nav place={place} />
         <main className="ns-main" key={place}>
           {show && hello ? (
-            place === "effects" ? (
+            place === "pads" ? (
+              <PadsPlace />
+            ) : place === "effects" ? (
               <EffectsPlace show={show} hello={hello} />
             ) : place === "lights" ? (
               <LightsPlace show={show} />
@@ -618,6 +623,24 @@ function Tempo() {
           </button>
         )}
       </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------- pads */
+
+/** Pads to play by hand (flash, strobe, scenes, effects), the faders, and Customize. */
+function PadsPlace() {
+  return (
+    <div className="ns-page ns-pads-page">
+      <Preview />
+      <section className="ns-section">
+        <SectionHead
+          title="Pads"
+          info="Press a pad to play it; some act only while held. Customize adds pads and sets what each does."
+        />
+        <LivePads />
+      </section>
     </div>
   );
 }

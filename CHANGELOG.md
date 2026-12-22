@@ -20,10 +20,11 @@ Extensions you can switch off, a WLED light's page one click away, and NewSimple
 - **A globe on each WLED light** in the Lights panel opens its own WLED page in your browser in one click, with
   no address to type. In the desktop app it opens in your computer's browser; "In a window" in the light's
   settings still opens it in a darkRGB window.
-- **NewSimple** (Beta), a third choice of layout in Settings, General, off unless you choose it. Four places,
-  Scenes, Effects, Lights and Music, in a rail on the left or tabs at the bottom of a phone. Big type and big
-  buttons; explanations wait behind an (i). Scenes are tiles in their colours, beside the brightness, the
-  tempo with Tap, and Autopilot. Effects shows each effect's main settings, with "All settings" for the rest.
+- **NewSimple** (Beta), a third choice of layout in Settings, General, off unless you choose it. Five places,
+  Scenes, Pads, Effects, Lights and Music, in a rail on the left or tabs at the bottom of a phone. Big type and
+  big buttons; explanations wait behind an (i). Scenes are tiles in their colours, beside the brightness, the
+  tempo with Tap, and Autopilot. Pads has the Live view's pads, faders and Customize. Effects shows each
+  effect's main settings, with "All settings" for the rest.
   Lights are cards with their state, the globe and a switch; a tap opens everything about the light. Settings
   in NewSimple also keeps its explanations behind an (i). Nothing in a show changes by switching.
 

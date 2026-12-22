@@ -360,10 +360,10 @@ which groups them in the picker.
 
 A third layout, NewSimple (`ui/src/components/NewSimple.tsx`, styles in `ui/src/newsimple.css`, all under
 `.app.ns`), is an experiment chosen by its own per-device setting (`darkrgb.newSimple`), off by default. It
-has four places (Scenes, Effects, Lights, Music), bigger type and controls, and puts explanations behind an
+has five places (Scenes, Pads, Effects, Lights, Music), bigger type and controls, and puts explanations behind an
 (i) (`InfoTip` in `ui.tsx`). It is built from the same parts as the others where it can: the stage, the
 effect picker, a layer's controls (`ParamControl`, `SoundControls`, `LayerBody` for "All settings"), a light's
-settings (`DeviceSettings`), the test patterns and the music player. Panels slide in from the right, or up
+settings (`DeviceSettings`), the test patterns, the live pads and the music player. Panels slide in from the right, or up
 from the bottom on a phone. It sends the same commands, so a show made in one layout plays the same in any.
 
 ### Extensions

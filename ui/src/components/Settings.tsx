@@ -131,7 +131,7 @@ function General() {
             Layout
             <InfoTip label="About the layouts">
               Simple has what most shows need. Full has every control. NewSimple is an experiment: a cleaner layout
-              with four places and bigger type.
+              with five places and bigger type.
             </InfoTip>
           </span>
         </span>

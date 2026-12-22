@@ -1458,7 +1458,7 @@ export const newSimplePref = new Pref<boolean>("darkrgb.newSimple", false);
 export const useNewSimple = () => useSyncExternalStore(newSimplePref.subscribe, newSimplePref.get);
 
 /** The place open in NewSimple. */
-export type NsPlace = "scenes" | "effects" | "lights" | "music";
+export type NsPlace = "scenes" | "pads" | "effects" | "lights" | "music";
 export const nsPlacePref = new Pref<NsPlace>("darkrgb.ns.place", "scenes");
 export const useNsPlace = () => useSyncExternalStore(nsPlacePref.subscribe, nsPlacePref.get);
 

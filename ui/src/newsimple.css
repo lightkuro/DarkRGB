@@ -1027,6 +1027,60 @@ body:has(.app.ns) {
   gap: 12px;
 }
 
+/* --------------------------------------------------------- pads */
+
+.ns-pads-page .ns-stage {
+  height: clamp(180px, 30vh, 340px);
+}
+
+.app.ns .ns-pads-page .pads {
+  max-height: none;
+  overflow: visible;
+  gap: 18px 26px;
+  padding: 18px;
+  border: 0;
+  border-radius: var(--ns-r);
+  background: var(--ns-card);
+  box-shadow: inset 0 0 0 1px var(--ns-hair);
+  font-size: 15px;
+}
+
+.app.ns .ns-pads-page .pads-bar {
+  font-size: 15px;
+}
+
+.app.ns .ns-pads-page .pads-bar :is(button, .chip) {
+  min-height: 38px;
+  font-size: 14.5px;
+}
+
+.app.ns .ns-pads-page .pad {
+  min-height: 72px;
+  border-radius: 14px;
+  font-size: 15px;
+}
+
+/* Section names in words, not small capitals. */
+.app.ns .ns-pads-page .pad-group h2 {
+  min-height: 30px;
+  font-size: 16px;
+  letter-spacing: -0.005em;
+  text-transform: none;
+  color: var(--text);
+}
+
+.app.ns .ns-pads-page .pad-group h2 .text-button {
+  font-size: 14px;
+}
+
+.app.ns .ns-pads-page .hint {
+  font-size: 14px;
+}
+
+.app.ns .ns-pads-page .pad-note {
+  font-size: 12.5px;
+}
+
 /* -------------------------------------------------------- music */
 
 .ns-music-page {
@@ -1397,8 +1451,13 @@ body:has(.app.ns) {
 
   .ns-nav button {
     flex: 1;
+    min-width: 0;
     padding: 8px 2px 6px;
     font-size: 12.5px;
+  }
+
+  .app.ns .ns-pads-page .pads {
+    padding: 14px 12px;
   }
 
   .ns-nav button.on {

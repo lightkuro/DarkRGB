@@ -318,7 +318,8 @@ const TOPICS: Topic[] = [
       "Settings, General, has three layouts. Simple has what most shows need. Full has every control. NewSimple (Beta) is an experiment: a cleaner layout with big type and few words. A choice is kept on each device, and nothing in a show changes by switching.",
       {
         list: [
-          "NewSimple has four places: Scenes, Effects, Lights and Music. On a wide screen they are on the left; on a phone, at the bottom.",
+          "NewSimple has five places: Scenes, Pads, Effects, Lights and Music. On a wide screen they are on the left; on a phone, at the bottom.",
+          "Pads: the Live view's pads, faders and Customize.",
           "An (i) or (?) by something explains it when pressed.",
           "Scenes: tap a tile to play it. Right-click a tile for more. Brightness, the tempo with Tap, and Autopilot are beside the preview.",
           "Effects: pick an effect for its main settings. All settings has everything else.",
