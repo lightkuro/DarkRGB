@@ -321,6 +321,12 @@ pub enum Command {
     SetUpdateCheck {
         on: bool,
     },
+    /// Switches an optional part of darkRGB on or off on this computer
+    /// (Settings, Extensions). Only the computer itself may.
+    SetExtension {
+        extension: crate::extensions::Extension,
+        on: bool,
+    },
     /// Plays a song from the music player's list, from the start or from
     /// `from` seconds. The rest of the player's commands follow. All are
     /// handled by the app.
@@ -977,10 +983,13 @@ pub enum Command {
         #[serde(default)]
         test: Option<darkrgb_core::test_pattern::Test>,
     },
-    /// Opens a WLED light's own web page in a window of the desktop app.
-    /// Not part of the show; only the computer darkRGB runs on may ask.
+    /// Opens a WLED light's own web page in a window of the desktop app,
+    /// or with `browser` in this computer's own browser. Not part of the
+    /// show; only the computer darkRGB runs on may ask.
     OpenLightPage {
         id: u32,
+        #[serde(default)]
+        browser: bool,
     },
     SetAudio {
         source: Option<String>,
@@ -1566,6 +1575,7 @@ fn change(show: &mut Show, command: &Command) -> Result<(), String> {
         Command::CheckUpdate | Command::InstallUpdate | Command::SetUpdateCheck { .. } => {
             Err("updating is the app's business, not the show's".into())
         }
+        Command::SetExtension { .. } => Err("extensions belong to this computer, not the show".into()),
         Command::ScreenFrame { .. } | Command::ScreenStop => {
             Err("the screen is shared with the engine, not the show".into())
         }

@@ -2,12 +2,22 @@
 // here, so the main screen stays about the lights.
 
 import {
+  AppWindow,
   AudioLines,
+  AudioWaveform,
+  Cable,
+  Cpu,
   FolderOpen,
+  Gauge,
+  Grid2x2Check,
   Info,
   Keyboard,
   Lightbulb,
+  Piano,
+  Puzzle,
+  Radar,
   Save,
+  ShieldCheck,
   SlidersHorizontal,
   X,
   Trash2,
@@ -27,6 +37,7 @@ import {
   useShow,
   useStatus,
   MOOD_NAMES,
+  type ExtensionId,
   type Action,
   type Launch,
   type NextWay,
@@ -39,7 +50,7 @@ import { AudioControls, Tempo } from "./AudioMeter";
 import { DemoSwitch } from "./DevicePanel";
 import { KeyAssign, Keycap, modeNote } from "./Keys";
 import { MidiSettings } from "./Midi";
-import { ConfirmButton, NameField, Slider, Switch } from "./ui";
+import { ConfirmButton, InfoTip, NameField, Slider, Switch } from "./ui";
 
 const PAGES: { id: SettingsPage; name: string; icon: ReactNode }[] = [
   { id: "general", name: "General", icon: <SlidersHorizontal size={15} /> },
@@ -47,6 +58,7 @@ const PAGES: { id: SettingsPage; name: string; icon: ReactNode }[] = [
   { id: "lights", name: "Lights", icon: <Lightbulb size={15} /> },
   { id: "live", name: "Live and keys", icon: <Keyboard size={15} /> },
   { id: "show", name: "Show", icon: <Save size={15} /> },
+  { id: "extensions", name: "Extensions", icon: <Puzzle size={15} /> },
   { id: "about", name: "About", icon: <Info size={15} /> },
 ];
 
@@ -1051,6 +1063,121 @@ function About() {
   );
 }
 
+/** The optional parts of darkRGB, in the order the Extensions page lists them. */
+const EXTENSIONS: { id: ExtensionId; name: string; short: string; more: string; icon: ReactNode; desktop?: boolean }[] = [
+  {
+    id: "discovery",
+    name: "Find WLED lights",
+    short: "Spots lights on the network",
+    more: "Listens for WLED lights announcing themselves (mDNS). Off, add lights by their address or by scanning the network.",
+    icon: <Radar size={18} />,
+  },
+  {
+    id: "midi",
+    name: "MIDI controllers",
+    short: "Pads and knobs",
+    more: "Listens to MIDI controllers plugged into this computer. Off, darkRGB lets go of them and leaves MIDI alone.",
+    icon: <Piano size={18} />,
+  },
+  {
+    id: "openrgb",
+    name: "OpenRGB",
+    short: "Lights in and around a PC",
+    more: "Sends to lights through an OpenRGB server. Off, OpenRGB lights stay in the show but are sent nothing, and their connection is closed.",
+    icon: <Cpu size={18} />,
+  },
+  {
+    id: "serial",
+    name: "USB strips",
+    short: "Strips on a USB cable",
+    more: "Sends to strips on a serial port (Adalight). Off, they stay in the show but are sent nothing, and their ports are let go.",
+    icon: <Cable size={18} />,
+  },
+  {
+    id: "tailscale",
+    name: "Tailscale",
+    short: "Other devices over Tailscale",
+    more: "With Other devices on, darkRGB also listens on this computer's Tailscale address. Off, only on home networks.",
+    icon: <ShieldCheck size={18} />,
+  },
+  {
+    id: "beat_this",
+    name: "Beat This!",
+    short: "Second beat finder",
+    more: "A neural network that reads the songs darkRGB plays. Off, darkRGB's own beat finder is used.",
+    icon: <AudioWaveform size={18} />,
+  },
+  {
+    id: "tempo_lookup",
+    name: "Tempo lookup",
+    short: "Song tempos from GetSongBPM",
+    more: "Looks a song's tempo up online with your own key. Off, nothing is sent to GetSongBPM.",
+    icon: <Gauge size={18} />,
+  },
+  {
+    id: "light_pages",
+    name: "WLED page windows",
+    short: "A light's page in its own window",
+    more: "In the desktop app, a WLED light's page opens in a darkRGB window. Off, it opens in your browser.",
+    icon: <AppWindow size={18} />,
+    desktop: true,
+  },
+  {
+    id: "test_patterns",
+    name: "Test patterns",
+    short: "Find and check LEDs",
+    more: "Patterns in the Lights panel for finding LEDs and checking wiring. Off, they are hidden and any shown stops.",
+    icon: <Grid2x2Check size={18} />,
+  },
+];
+
+/** Switches for the optional parts of darkRGB, to turn off one that misbehaves. */
+function Extensions() {
+  const status = useStatus();
+  const here = status?.remote ? status.remote.local : true;
+  const on = status?.extensions ?? {};
+  return (
+    <>
+      <p className="extensions-lead">
+        Optional parts of darkRGB. Switch one off if it causes trouble.
+        <InfoTip label="About extensions">
+          Off, an extension stops working in the background and its buttons are hidden. Lights and shows are kept. The
+          choice stays on this computer.
+        </InfoTip>
+      </p>
+      {!here && <p className="callout note">Only the computer darkRGB runs on can switch these.</p>}
+      <ul className="extensions">
+        {EXTENSIONS.map((e) => {
+          const enabled = on[e.id] !== false;
+          return (
+            <li key={e.id} className={enabled ? "" : "off"}>
+              <span className="extension-icon" aria-hidden>
+                {e.icon}
+              </span>
+              <span className="extension-text">
+                <span className="extension-name">
+                  {e.name}
+                  <InfoTip label={`About ${e.name}`}>
+                    {e.more}
+                    {e.desktop ? " Desktop app only." : ""}
+                  </InfoTip>
+                </span>
+                <span className="extension-short">{e.short}</span>
+              </span>
+              <Switch
+                checked={enabled}
+                disabled={!here || !status?.extensions}
+                label={`${e.name}: ${enabled ? "on" : "off"}`}
+                onChange={(next) => engine.send({ type: "set_extension", extension: e.id, on: next })}
+              />
+            </li>
+          );
+        })}
+      </ul>
+    </>
+  );
+}
+
 export function Settings() {
   const page = useSettingsPage();
   const show = useShow();
@@ -1104,6 +1231,7 @@ export function Settings() {
             {page === "lights" && <Lights show={show} />}
             {page === "live" && <LivePage show={show} />}
             {page === "show" && <ShowFile show={show} />}
+            {page === "extensions" && <Extensions />}
             {page === "about" && <About />}
           </div>
         </div>

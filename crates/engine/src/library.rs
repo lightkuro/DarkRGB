@@ -55,6 +55,11 @@ pub struct Saved {
     /// none. Kept here only, and never sent to clients.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub tempo_key: String,
+    /// The extensions switched off on this computer, by name (see
+    /// `crate::extensions`). Names this version does not know are kept
+    /// as they are and otherwise ignored.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extensions_off: Vec<String>,
 }
 
 fn own_finder() -> String {
@@ -99,6 +104,7 @@ impl Default for Saved {
             check_updates: true,
             beat_finder: own_finder(),
             tempo_key: String::new(),
+            extensions_off: Vec::new(),
         }
     }
 }

@@ -23,6 +23,7 @@ import {
   Settings2,
   Trash2,
   Usb,
+  Globe,
   SlidersHorizontal,
   MousePointer2,
   LayoutList,
@@ -40,6 +41,7 @@ import {
   useLive,
   useFull,
   useSelection,
+  useExtension,
   useShow,
   useStatus,
   type ColourOrder,
@@ -67,8 +69,9 @@ function describe(fixtures: Fixture[], device: Device): string {
   return `${device.pixel_count} LEDs`;
 }
 
-function statusOf(device: Device, stats: DeviceStats | undefined): { tone: string; text: string } {
+function statusOf(device: Device, stats: DeviceStats | undefined, kindOff = false): { tone: string; text: string } {
   if (device.kind === "virtual") return { tone: "virtual", text: "Shown in the preview only. Nothing is sent anywhere." };
+  if (kindOff) return { tone: "off", text: "Off in Settings, Extensions" };
   if (!device.enabled) return { tone: "off", text: "Paused" };
   if (!stats) return { tone: "wait", text: "Starting…" };
   if (!stats.resolved) return { tone: "bad", text: `Cannot find ${device.address} on the network` };
@@ -1011,36 +1014,71 @@ export function lightPage(device: Device): string | null {
 }
 
 /**
- * Opens a WLED light's own page: in a darkRGB window of its own in the
- * desktop app, otherwise in a new tab of the browser this page is in, which
- * on a phone is the phone's.
+ * Opens a WLED light's own page. In a browser it opens in a new tab, which
+ * on a phone is the phone's. In the desktop app it opens in the computer's
+ * browser, or with `window` in a darkRGB window of its own.
  */
-function openLightPage(device: Device, windows: boolean): void {
+export function openLightPage(device: Device, how: { desktop: boolean; window?: boolean }): void {
   const page = lightPage(device);
   if (!page) return;
-  if (windows) engine.send({ type: "open_light_page", id: device.id });
+  if (how.window) engine.send({ type: "open_light_page", id: device.id });
+  else if (how.desktop) engine.send({ type: "open_light_page", id: device.id, browser: true });
   else window.open(page, "_blank", "noopener,noreferrer");
 }
 
-function LightPageButton({ device, windows }: { device: Device; windows: boolean }) {
+/** Where this page can open a light's WLED page: the desktop app's own windows, the browser. */
+export function usePageOpening(): { desktop: boolean; windows: boolean } {
+  const status = useStatus();
+  return { desktop: status?.desktop ?? false, windows: status?.windows ?? false };
+}
+
+/**
+ * One click to a WLED light's own page in the browser, so its address never
+ * has to be typed. A link, so it can also be middle-clicked or copied.
+ */
+export function BrowserPageButton({ device, label }: { device: Device; label?: string }) {
   const page = lightPage(device);
+  const { desktop } = usePageOpening();
   if (!page) return null;
   return (
     <a
-      className="button small subtle light-page"
+      className={label ? "button small subtle light-page" : "icon-button light-page-icon"}
       href={page}
       target="_blank"
       rel="noreferrer"
-      title={`WLED's own settings for this light (${page}), ${windows ? "in a window of its own" : "in a new tab"}`}
+      aria-label={label ? undefined : `Open ${device.name}'s WLED page in the browser`}
+      title={`Open its WLED page in the browser (${page})`}
       onClick={(e) => {
-        if (!windows) return;
+        e.stopPropagation();
+        if (!desktop) return;
         e.preventDefault();
-        openLightPage(device, true);
+        openLightPage(device, { desktop });
       }}
     >
-      <AppWindow size={14} aria-hidden />
-      WLED page
+      <Globe size={14} aria-hidden />
+      {label}
     </a>
+  );
+}
+
+function LightPageButtons({ device }: { device: Device }) {
+  const { desktop, windows } = usePageOpening();
+  if (!lightPage(device)) return null;
+  return (
+    <div className="light-page-buttons">
+      <BrowserPageButton device={device} label="WLED page" />
+      {windows && (
+        <button
+          type="button"
+          className="button small subtle light-page"
+          title="Open its WLED page in a darkRGB window"
+          onClick={() => openLightPage(device, { desktop, window: true })}
+        >
+          <AppWindow size={14} aria-hidden />
+          In a window
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -1063,11 +1101,14 @@ function DeviceRow({
   const fixtures = show.fixtures;
   const own = fixtures.filter((f) => f.device === device.id);
   const isPicked = own.some((f) => picked.includes(f.id));
-  const status = statusOf(device, stats);
+  const openrgbOn = useExtension("openrgb");
+  const serialOn = useExtension("serial");
+  const kindOff = (device.kind === "openrgb" && !openrgbOn) || (device.kind === "serial" && !serialOn);
+  const status = statusOf(device, stats, kindOff);
   const full = useFull();
   const virtual = device.kind === "virtual";
   const matrix = own.some((f) => f.shape.type === "matrix");
-  const windows = useStatus()?.windows ?? false;
+  const opening = usePageOpening();
   const page = lightPage(device);
   return (
     <li
@@ -1106,7 +1147,10 @@ function DeviceRow({
                   ? [{ label: device.enabled ? "Pause sending to it" : "Send to it again", icon: <Power size={13} />, action: () => engine.send({ type: "update_device", id: device.id, enabled: !device.enabled }) }]
                   : []),
                 ...(page
-                  ? [{ label: "Open its WLED page", icon: <AppWindow size={13} />, action: () => openLightPage(device, windows) }]
+                  ? [{ label: "Open its WLED page", icon: <Globe size={13} />, action: () => openLightPage(device, opening) }]
+                  : []),
+                ...(page && opening.windows
+                  ? [{ label: "Open its WLED page in a window", icon: <AppWindow size={13} />, action: () => openLightPage(device, { ...opening, window: true }) }]
                   : []),
                 SEPARATOR,
                 { label: "Remove the light", icon: <Trash2 size={13} />, danger: true, action: () => engine.send({ type: "remove_device", id: device.id }) },
@@ -1126,6 +1170,7 @@ function DeviceRow({
             </span>
           </span>
         </button>
+        {page && <BrowserPageButton device={device} />}
         {!virtual && (
           <Switch
             checked={device.enabled}
@@ -1137,7 +1182,7 @@ function DeviceRow({
       {open && (
         <div className="device-settings">
           <p className={`device-status ${status.tone}`}>{status.text}</p>
-          <LightPageButton device={device} windows={windows} />
+          <LightPageButtons device={device} />
           <NameField value={device.name} onCommit={(name) => engine.send({ type: "update_device", id: device.id, name })} />
           <LightSize device={device} own={own} />
           {own.length === 1 && (
@@ -1916,6 +1961,10 @@ export function DemoSwitch() {
 export function DevicePanel() {
   const show = useShow();
   const status = useStatus();
+  const discoveryOn = useExtension("discovery");
+  const openrgbOn = useExtension("openrgb");
+  const serialOn = useExtension("serial");
+  const testsOn = useExtension("test_patterns");
   const found = useFound();
   const folded = useFolded();
   const live = useLive();
@@ -2103,7 +2152,7 @@ export function DevicePanel() {
         </ul>
       )}
 
-      <TestPatterns />
+      {testsOn && <TestPatterns />}
 
       {/* With no lights yet, the stage itself offers the ways to add one. */}
       {show.devices.length > 0 && (
@@ -2111,14 +2160,18 @@ export function DevicePanel() {
           <h2>
             <Radar size={13} aria-hidden /> Add a WLED device
           </h2>
-          {found.length > 0 ? <FoundDevices /> : <p className="hint">None found by themselves yet.</p>}
+          {found.length > 0 ? (
+            <FoundDevices />
+          ) : (
+            <p className="hint">{discoveryOn ? "None found by themselves yet." : "Finding lights is off in Extensions."}</p>
+          )}
           <AddByAddress />
           <h2>
             <Network size={13} aria-hidden /> Other pixel controllers
           </h2>
           <AddPixels />
-          <AddOpenRgb />
-          <AddSerial />
+          {openrgbOn && <AddOpenRgb />}
+          {serialOn && <AddSerial />}
           <h2>Without hardware</h2>
           <DemoSwitch />
           <AddVirtual />

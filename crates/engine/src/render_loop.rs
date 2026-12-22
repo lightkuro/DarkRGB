@@ -227,6 +227,20 @@ fn frames(shared: &Arc<Shared>, stop: &AtomicBool) {
             needs_sync = true;
             still_drawn = false;
         }
+        // Kinds of light switched off in Settings, Extensions, are sent nothing.
+        {
+            let switched = *shared.extensions.borrow();
+            let mut off = Vec::new();
+            if !switched.on(crate::extensions::Extension::OpenRgb) {
+                off.push(darkrgb_core::DeviceKind::OpenRgb);
+            }
+            if !switched.on(crate::extensions::Extension::Serial) {
+                off.push(darkrgb_core::DeviceKind::Serial);
+            }
+            if outputs.set_off(&off) {
+                needs_sync = true;
+            }
+        }
         if needs_sync {
             needs_sync = false;
             renderer.sync(&show);

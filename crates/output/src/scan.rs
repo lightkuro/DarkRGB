@@ -42,18 +42,26 @@ pub fn is_tailscale(interface: &str, ip: Ipv4Addr) -> bool {
 }
 
 /// All of this computer's IPv4 addresses on local networks (private and
-/// link-local ranges) and on Tailscale, in no particular order: where
-/// other devices may open darkRGB.
-pub fn local_addresses() -> Vec<Ipv4Addr> {
+/// link-local ranges), and on Tailscale when `tailscale` is true, in no
+/// particular order: where other devices may open darkRGB.
+pub fn local_addresses(tailscale: bool) -> Vec<Ipv4Addr> {
     let Ok(interfaces) = if_addrs::get_if_addrs() else {
         return Vec::new();
     };
+    let v4 = interfaces.into_iter().filter_map(|i| match i.addr {
+        if_addrs::IfAddr::V4(v4) => Some((i.name, v4.ip)),
+        _ => None,
+    });
+    pick_local(v4, tailscale)
+}
+
+/// Of interfaces' names and IPv4 addresses, those on local networks, and
+/// on Tailscale when `tailscale` is true; sorted, each once.
+pub fn pick_local(interfaces: impl IntoIterator<Item = (String, Ipv4Addr)>, tailscale: bool) -> Vec<Ipv4Addr> {
     let mut found: Vec<Ipv4Addr> = interfaces
         .into_iter()
-        .filter_map(|i| match &i.addr {
-            if_addrs::IfAddr::V4(v4) if is_private(v4.ip) || is_tailscale(&i.name, v4.ip) => Some(v4.ip),
-            _ => None,
-        })
+        .filter(|(name, ip)| is_private(*ip) || (tailscale && is_tailscale(name, *ip)))
+        .map(|(_, ip)| ip)
         .collect();
     found.sort();
     found.dedup();
@@ -213,6 +221,19 @@ mod tests {
         assert!(!is_tailscale("tailscale0", ip("100.128.0.1")));
         assert!(!is_tailscale("tailscale0", ip("100.63.255.255")));
         assert!(!is_tailscale("tailscale0", ip("8.8.8.8")));
+
+        // Picked with home networks, unless Tailscale is switched off.
+        let here = vec![
+            ("eth0".to_string(), ip("192.168.1.20")),
+            ("tailscale0".to_string(), ip("100.101.102.103")),
+            ("wwan0".to_string(), ip("100.70.1.2")),
+            ("eth1".to_string(), ip("8.8.4.4")),
+        ];
+        assert_eq!(
+            pick_local(here.clone(), true),
+            vec![ip("100.101.102.103"), ip("192.168.1.20")]
+        );
+        assert_eq!(pick_local(here, false), vec![ip("192.168.1.20")]);
     }
 
     #[test]

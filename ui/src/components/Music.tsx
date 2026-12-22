@@ -30,6 +30,7 @@ import {
   type Repeat as RepeatMode,
   type SongMap,
   type Track,
+  useExtension,
 } from "../engine";
 import { usePhone } from "./Phone";
 import { addSongs, localPosition, unblock, useBlocked, useVolume, volumePref } from "../musicPlayer";
@@ -174,7 +175,9 @@ function FromGetSongBpm({ track }: { track: Track }) {
  */
 function TempoEditor({ track, here, onClose }: { track: Track; here: boolean; onClose: () => void }) {
   const player = useLive().player;
-  const lookup = useStatus()?.tempo_lookup;
+  const lookupOn = useExtension("tempo_lookup");
+  const tempoLookup = useStatus()?.tempo_lookup;
+  const lookup = lookupOn ? tempoLookup : undefined;
   const known = knownTempo(track);
   const [draft, setDraft] = useState(known ? String(known.bpm) : track.bpm ? String(Math.round(track.bpm)) : "");
   const [key, setKey] = useState("");
@@ -277,7 +280,9 @@ function TempoEditor({ track, here, onClose }: { track: Track; here: boolean; on
 
 function FinderChoice() {
   const finder = useStatus()?.beat_finder;
-  if (!finder) return null;
+  // With Beat This! switched off there is only one finder to choose.
+  const beatThisOn = useExtension("beat_this");
+  if (!finder || !beatThisOn) return null;
   const choose = (which: string) => engine.send({ type: "set_beat_finder", finder: which });
   return (
     <div className="music-finder">
@@ -362,6 +367,7 @@ export function PlayerBody({ inLive = false }: { inLive?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
 
   const here = status?.remote ? status.remote.local : true;
+  const lookupOn = useExtension("tempo_lookup");
   const phone = usePhone();
   const current = tracks.find((t) => t.file === player?.current);
   const add = async (files: File[]) => {
@@ -510,7 +516,7 @@ export function PlayerBody({ inLive = false }: { inLive?: boolean }) {
                 [
                   { label: "Play", icon: <Play size={14} />, action: () => engine.send({ type: "play_track", file: track.file }) },
                   { label: "Tempo…", icon: <Timer size={14} />, action: () => setTempoFor(track.file) },
-                  ...(here && status?.tempo_lookup?.has_key
+                  ...(here && lookupOn && status?.tempo_lookup?.has_key
                     ? [
                         {
                           label: "Look up tempo online",

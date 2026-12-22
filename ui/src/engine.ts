@@ -606,6 +606,13 @@ export interface Status {
    * darkRGB can open a window for it, such as for a light's own page.
    */
   windows?: boolean;
+  /**
+   * This page is in the desktop app on the computer darkRGB runs on, so
+   * links are best opened by the engine, in that computer's browser.
+   */
+  desktop?: boolean;
+  /** Which optional parts of darkRGB are on (Settings, Extensions). */
+  extensions?: Partial<Record<ExtensionId, boolean>>;
   /** Looking for, fetching and installing a newer version. */
   update?: UpdateStatus;
   /** The beat finder for songs darkRGB plays, and fetching Beat This!. */
@@ -1005,7 +1012,8 @@ export type Command =
   | { type: "set_master"; brightness?: number; limit?: number }
   | { type: "set_run"; run?: Run; output?: boolean; connected?: boolean }
   | { type: "set_test"; test: TestSetup | null }
-  | { type: "open_light_page"; id: number }
+  | { type: "open_light_page"; id: number; browser?: boolean }
+  | { type: "set_extension"; extension: ExtensionId; on: boolean }
   | { type: "set_audio"; source?: string; sensitivity?: number; delay_ms?: number; dynamics?: number; lead_ms?: number }
   | { type: "save_scene"; name: string }
   | { type: "recall_scene"; id: number }
@@ -1521,7 +1529,7 @@ export const libraryTab = new Store<"shows" | "kept">("shows");
 export const useLibrary = () => useSyncExternalStore(engine.library.subscribe, engine.library.get);
 
 /** Which page of the settings window is open, if it is open at all. */
-export type SettingsPage = "general" | "sound" | "lights" | "live" | "show" | "about";
+export type SettingsPage = "general" | "sound" | "lights" | "live" | "show" | "extensions" | "about";
 export const settingsPage = new Store<SettingsPage | null>(null);
 export const useSettingsPage = () => useSyncExternalStore(settingsPage.subscribe, settingsPage.get);
 
@@ -1543,6 +1551,21 @@ export const useNeedsCode = () => useSyncExternalStore(engine.needsCode.subscrib
 export const useHello = () => useSyncExternalStore(engine.hello.subscribe, engine.hello.get);
 export const useShow = () => useSyncExternalStore(engine.show.subscribe, engine.show.get);
 export const useStatus = () => useSyncExternalStore(engine.status.subscribe, engine.status.get);
+
+/** The optional parts of darkRGB that can be switched off (Settings, Extensions). */
+export type ExtensionId =
+  | "discovery"
+  | "midi"
+  | "openrgb"
+  | "serial"
+  | "tailscale"
+  | "beat_this"
+  | "tempo_lookup"
+  | "light_pages"
+  | "test_patterns";
+
+/** Whether an extension is on. Each is on unless the engine says it is off. */
+export const useExtension = (id: ExtensionId): boolean => useStatus()?.extensions?.[id] !== false;
 export const useToasts = () => useSyncExternalStore(engine.toasts.subscribe, engine.toasts.get);
 
 /** Coalesces rapid calls (a dragged slider) into one per animation frame. */

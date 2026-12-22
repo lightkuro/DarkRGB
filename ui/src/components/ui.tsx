@@ -1,6 +1,7 @@
 // Small shared controls.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CircleHelp, Info } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 interface SliderProps {
   value: number;
@@ -250,5 +251,83 @@ export function NameField({
         }}
       />
     </label>
+  );
+}
+
+/**
+ * A small (i) or (?) that shows an explanation when pressed, so a screen
+ * can stay short and say more only to whoever asks.
+ */
+export function InfoTip({
+  children,
+  label = "What is this?",
+  help,
+}: {
+  children: ReactNode;
+  /** Read out for the button. */
+  label?: string;
+  /** A (?) rather than an (i): for how to do something, not what it is. */
+  help?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const ref = useDismiss(open, close);
+  const pop = useRef<HTMLSpanElement>(null);
+  const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
+  // Placed under the button and kept on the screen, above whatever scrolls.
+  useLayoutEffect(() => {
+    if (!open) return setPlace(null);
+    const button = ref.current?.getBoundingClientRect();
+    const box = pop.current?.getBoundingClientRect();
+    if (!button || !box) return;
+    const left = Math.max(8, Math.min(window.innerWidth - box.width - 8, button.left + button.width / 2 - box.width / 2));
+    const below = button.bottom + 6;
+    const top = below + box.height > window.innerHeight - 8 ? Math.max(8, button.top - box.height - 6) : below;
+    setPlace({ left, top });
+  }, [open, ref]);
+  useEffect(() => {
+    if (!open) return;
+    const onScroll = (e: Event) => {
+      if (!pop.current?.contains(e.target as Node)) close();
+    };
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", close);
+    return () => {
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", close);
+    };
+  }, [open, close]);
+  return (
+    <div className="info-tip" ref={ref}>
+      <button
+        type="button"
+        className={`info-tip-button ${open ? "open" : ""}`}
+        aria-label={label}
+        aria-expanded={open}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen(!open);
+        }}
+        onKeyDown={(e) => {
+          // Closes the explanation, not the window it is in.
+          if (e.key === "Escape" && open) {
+            e.stopPropagation();
+            setOpen(false);
+          }
+        }}
+      >
+        {help ? <CircleHelp size={15} aria-hidden /> : <Info size={15} aria-hidden />}
+      </button>
+      {open && (
+        <span
+          ref={pop}
+          className="info-tip-pop"
+          role="note"
+          style={place ? { left: place.left, top: place.top } : { visibility: "hidden", left: 0, top: 0 }}
+        >
+          {children}
+        </span>
+      )}
+    </div>
   );
 }

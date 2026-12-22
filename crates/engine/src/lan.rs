@@ -31,6 +31,8 @@ const LOOK_AGAIN: Duration = Duration::from_secs(5);
 /// computer's own addresses: for tests.
 pub(crate) async fn run(shared: Arc<Shared>, access: Access, port: u16, fixed: Option<Vec<Ipv4Addr>>) {
     let mut lan = shared.lan.subscribe();
+    // Tailscale being switched on or off (Settings, Extensions) is acted on at once.
+    let mut extensions = shared.extensions.subscribe();
     let mut open: BTreeMap<Ipv4Addr, oneshot::Sender<()>> = BTreeMap::new();
     // The last failure for each address, so the log says it once.
     let mut reported: HashMap<Ipv4Addr, String> = HashMap::new();
@@ -41,7 +43,8 @@ pub(crate) async fn run(shared: Arc<Shared>, access: Access, port: u16, fixed: O
         } else if let Some(fixed) = &fixed {
             fixed.iter().copied().collect()
         } else {
-            tokio::task::spawn_blocking(darkrgb_output::scan::local_addresses)
+            let tailscale = shared.extension_on(crate::extensions::Extension::Tailscale);
+            tokio::task::spawn_blocking(move || darkrgb_output::scan::local_addresses(tailscale))
                 .await
                 .unwrap_or_default()
                 .into_iter()
@@ -108,6 +111,7 @@ pub(crate) async fn run(shared: Arc<Shared>, access: Access, port: u16, fixed: O
         let wait = if on { LOOK_AGAIN } else { Duration::from_secs(3600) };
         tokio::select! {
             changed = lan.changed() => if changed.is_err() { break },
+            changed = extensions.changed() => if changed.is_err() { break },
             _ = tokio::time::sleep(wait) => {}
         }
     }

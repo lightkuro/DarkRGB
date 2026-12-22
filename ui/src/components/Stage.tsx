@@ -41,6 +41,7 @@ import {
   type Fixture,
   stageModePref,
   useView,
+  useExtension,
 } from "../engine";
 import { StageRenderer, type View } from "../stageGl";
 import { AddByAddress, AddPixels, AddSerial, AngleField, FoundDevices } from "./DevicePanel";
@@ -175,6 +176,7 @@ export function Stage({ phone }: { phone?: "view" | "arrange" } = {}) {
   const full = useFull();
   const liveState = useLive();
   const kind = useFirstKind();
+  const serialOn = useExtension("serial");
   const fresh = Boolean(show && show.kind === "custom" && show.scenes.length === 0 && show.layers.length <= 1);
   const hadLights = useRef(true);
   useEffect(() => {
@@ -600,7 +602,7 @@ export function Stage({ phone }: { phone?: "view" | "arrange" } = {}) {
           <FoundDevices />
           <AddByAddress />
           <AddPixels />
-          <AddSerial />
+          {serialOn && <AddSerial />}
           <div className="or">
             <span>or</span>
           </div>

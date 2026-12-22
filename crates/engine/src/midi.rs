@@ -113,6 +113,21 @@ pub fn listen(shared: Arc<Shared>, stop: Arc<AtomicBool>) {
     let mut open: HashMap<String, MidiInputConnection<()>> = HashMap::new();
     let mut warned = false;
     while !stop.load(Ordering::Relaxed) {
+        // Switched off (Settings, Extensions): every controller is let go
+        // and the system's MIDI is left alone until it is switched on.
+        if !shared.extension_on(crate::extensions::Extension::Midi) {
+            if !open.is_empty() {
+                open.clear();
+                log::info!("stopped listening to MIDI controllers");
+            }
+            {
+                let mut status = shared.midi.lock().unwrap();
+                status.ports.clear();
+                status.learning = None;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            continue;
+        }
         match open_input() {
             Ok(probe) => {
                 let ports = probe.ports();

@@ -431,6 +431,10 @@ async fn serial_ports_handler(
     if !allowed(&headers, &state.access) || !may_control(&headers, peer, &state.access) {
         return StatusCode::FORBIDDEN.into_response();
     }
+    // Switched off, the system's serial ports are not even listed.
+    if !state.shared.extension_on(crate::extensions::Extension::Serial) {
+        return json_response(StatusCode::OK, json!({ "ports": [], "usb": [], "off": true }));
+    }
     let ports = tokio::task::spawn_blocking(darkrgb_output::serial::ports)
         .await
         .unwrap_or_default();
@@ -773,7 +777,14 @@ fn status_message(shared: &Shared, here: &Here) -> String {
         "remote": remote_status(shared, here),
         // This page can have darkRGB open a window, such as for a light's
         // own page: it is in the desktop app, on this computer.
-        "windows": here.local && shared.windows.get().is_some(),
+        "windows": here.local
+            && shared.windows.get().is_some()
+            && shared.extension_on(crate::extensions::Extension::LightPages),
+        // This page is in the desktop app's own window: a link it opens is
+        // best opened by the engine, in this computer's browser.
+        "desktop": here.local && shared.windows.get().is_some(),
+        // Which optional parts of darkRGB are on (Settings, Extensions).
+        "extensions": shared.extensions.borrow().to_json(),
         "screen": darkrgb_core::screen::latest().is_some(),
         "update": shared.update_status(),
         "beat_finder": shared.beat_finder_status(),
@@ -954,6 +965,10 @@ fn handle(
     }
     if matches!(command, Command::LookUpTempo { .. } | Command::SetTempoKey { .. }) && !local {
         let refusal = "tempos can only be looked up from the computer darkRGB runs on";
+        return result_message(id.as_ref(), Err(refusal.into()));
+    }
+    if matches!(command, Command::SetExtension { .. }) && !local {
+        let refusal = "extensions can only be switched on the computer darkRGB runs on";
         return result_message(id.as_ref(), Err(refusal.into()));
     }
     if matches!(command, Command::OpenLightPage { .. }) && !local {
@@ -1268,5 +1283,38 @@ mod tests {
         assert!(reply.contains("only on the computer darkRGB runs on"), "{reply}");
         let reply = handle(&shared, ask, &results, &mut holding, true).unwrap();
         assert!(reply.contains("not in the show"), "{reply}");
+    }
+
+    #[test]
+    fn only_this_computer_switches_extensions_and_every_page_is_told_which_are_on() {
+        let shared = Shared::new(darkrgb_core::Show::default(), None, None);
+        let here = |local: bool| Here {
+            local,
+            code: None,
+            pairing: None,
+            device: None,
+            lan: watch::channel(false).1,
+        };
+        let told = |local| {
+            serde_json::from_str::<Value>(&status_message(&shared, &here(local))).unwrap()["extensions"].clone()
+        };
+        assert_eq!(told(false)["midi"], json!(true));
+
+        let (results, _rx) = mpsc::channel(4);
+        let mut holding = HashSet::new();
+        let ask = r#"{"req":1,"type":"set_extension","extension":"midi","on":false}"#;
+        let reply = handle(&shared, ask, &results, &mut holding, false).unwrap();
+        assert!(reply.contains("only be switched on the computer"), "{reply}");
+        assert_eq!(told(true)["midi"], json!(true));
+        let reply = handle(&shared, ask, &results, &mut holding, true).unwrap();
+        assert!(reply.contains(r#""ok":true"#), "{reply}");
+        assert_eq!(
+            (told(true)["midi"].clone(), told(false)["midi"].clone()),
+            (json!(false), json!(false))
+        );
+        // A name it does not know is refused.
+        let unknown = r#"{"req":2,"type":"set_extension","extension":"holograms","on":false}"#;
+        let reply = handle(&shared, unknown, &results, &mut holding, true).unwrap();
+        assert!(reply.contains(r#""ok":false"#), "{reply}");
     }
 }

@@ -852,8 +852,13 @@ impl Shared {
 }
 
 impl Shared {
-    /// The Beat This! model's folder, when it is chosen and on this computer.
+    /// The Beat This! model's folder, when it is chosen, on this computer,
+    /// and not switched off (Settings, Extensions). Otherwise darkRGB's
+    /// own finder reads the songs.
     pub fn beat_finder_dir(&self) -> Option<std::path::PathBuf> {
+        if !self.extension_on(crate::extensions::Extension::BeatThis) {
+            return None;
+        }
         let chosen = self.saved.lock().unwrap().beat_finder == "beat_this";
         let dir = crate::beat_this::models_dir();
         (chosen && crate::beat_this::installed_in(&dir)).then_some(dir)
@@ -871,8 +876,11 @@ impl Shared {
         if !["darkrgb", "beat_this"].contains(&finder) {
             return Err("the beat finder is darkRGB's own or Beat This!".into());
         }
-        if finder == "beat_this" && !crate::beat_this::installed_in(&crate::beat_this::models_dir()) {
-            return Err("fetch Beat This! first".into());
+        if finder == "beat_this" {
+            self.require(crate::extensions::Extension::BeatThis)?;
+            if !crate::beat_this::installed_in(&crate::beat_this::models_dir()) {
+                return Err("fetch Beat This! first".into());
+            }
         }
         let set = |saved: &mut crate::library::Saved| saved.beat_finder = finder.to_string();
         if self.library.is_some() {
@@ -893,6 +901,7 @@ impl Shared {
 
     /// Fetches the Beat This! model on a thread of its own, then chooses it.
     pub(crate) fn install_beat_finder(&self) -> Result<Option<String>, String> {
+        self.require(crate::extensions::Extension::BeatThis)?;
         {
             let mut f = self.finder.lock().unwrap();
             if f.downloading {
@@ -988,6 +997,7 @@ impl Shared {
     /// Looks a song's tempo up at GetSongBPM, on a thread of its own. Only
     /// ever when the user asks; the song is read again at the tempo found.
     pub(crate) fn look_up_tempo(self: &Arc<Self>, file: &str) -> Result<Option<String>, String> {
+        self.require(crate::extensions::Extension::TempoLookup)?;
         let key = self.saved.lock().unwrap().tempo_key.clone();
         if key.is_empty() {
             return Err("give a GetSongBPM key first (in a song's Tempo… panel)".into());

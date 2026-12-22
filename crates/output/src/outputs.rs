@@ -63,6 +63,9 @@ pub struct Outputs {
     links: HashMap<u32, openrgb::Link>,
     /// Device id to its open serial port.
     ports: HashMap<u32, serial::Link>,
+    /// Kinds of light switched off (darkRGB's Extensions): nothing is sent
+    /// to them, and their connections and ports are closed.
+    off: Vec<DeviceKind>,
 }
 
 /// Sixteen bytes that differ each time the program starts.
@@ -94,7 +97,35 @@ impl Outputs {
             spare: Vec::new(),
             links: HashMap::new(),
             ports: HashMap::new(),
+            off: Vec::new(),
         })
+    }
+
+    /// Stops sending to lights of these kinds, and lets go of their
+    /// connections and ports; an empty list sends to every kind again.
+    /// Cheap to call every frame. Returns true when it changed anything,
+    /// after which [`Outputs::sync`] must be called.
+    pub fn set_off(&mut self, kinds: &[DeviceKind]) -> bool {
+        if self.off == kinds {
+            return false;
+        }
+        self.off = kinds.to_vec();
+        let off = &self.off;
+        if off.contains(&DeviceKind::OpenRgb) {
+            self.links.clear();
+        }
+        if off.contains(&DeviceKind::Serial) {
+            self.ports.clear();
+        }
+        // Lights switched on again are looked up afresh.
+        self.targets.clear();
+        self.stats.clear();
+        true
+    }
+
+    /// Whether lights of this kind are sent to at all.
+    fn sends_to(&self, kind: DeviceKind) -> bool {
+        kind != DeviceKind::Virtual && !self.off.contains(&kind)
     }
 
     pub fn stats(&self) -> &HashMap<u32, DeviceStats> {
@@ -106,15 +137,17 @@ impl Outputs {
         self.targets.retain(|id, _| show.devices.iter().any(|d| d.id == *id));
         self.stats.retain(|id, _| show.devices.iter().any(|d| d.id == *id));
         self.sequences.retain(|id, _| show.devices.iter().any(|d| d.id == *id));
+        let off = self.off.clone();
         self.links.retain(|id, _| {
-            show.devices
-                .iter()
-                .any(|d| d.id == *id && d.kind == DeviceKind::OpenRgb && d.enabled)
+            show.devices.iter().any(|d| {
+                d.id == *id && d.kind == DeviceKind::OpenRgb && d.enabled && !off.contains(&DeviceKind::OpenRgb)
+            })
         });
         self.ports.retain(|id, link| {
             show.devices.iter().any(|d| {
                 d.id == *id
                     && d.kind == DeviceKind::Serial
+                    && !off.contains(&DeviceKind::Serial)
                     && d.enabled
                     && d.address == link.port
                     && d.baud() == link.baud
@@ -123,8 +156,9 @@ impl Outputs {
         self.held
             .retain(|id, _| show.devices.iter().any(|d| d.id == *id && d.delay_ms > 0));
         for device in &show.devices {
-            // Virtual lights have no address and are never sent to.
-            if device.kind == DeviceKind::Virtual {
+            // Virtual lights have no address and are never sent to, nor
+            // are lights of a kind switched off.
+            if !self.sends_to(device.kind) {
                 self.targets.remove(&device.id);
                 self.stats.remove(&device.id);
                 continue;
@@ -185,7 +219,7 @@ impl Outputs {
         }
         let mut buf = std::mem::take(&mut self.buf);
         for device in &show.devices {
-            if device.kind == DeviceKind::Virtual {
+            if !self.sends_to(device.kind) {
                 continue;
             }
             let stats = self.stats.entry(device.id).or_default();
@@ -352,6 +386,54 @@ mod tests {
                 buf[..n].to_vec()
             })
             .collect()
+    }
+
+    #[test]
+    fn a_kind_of_light_switched_off_is_sent_nothing_until_switched_on() {
+        use std::net::TcpListener;
+        let server = TcpListener::bind("127.0.0.1:0").unwrap();
+        server.set_nonblocking(true).unwrap();
+        let port = server.local_addr().unwrap().port();
+        let mut show = Show::default();
+        show.add_device(Device::open_rgb("Case", "127.0.0.1", port, 8, 0), None);
+        let mut renderer = Renderer::new();
+        renderer.sync(&show);
+        renderer.render(&show, 0.0, 1.0 / 60.0, &AudioFeatures::default());
+        let connected = |within: Duration| {
+            let until = Instant::now() + within;
+            while Instant::now() < until {
+                if server.accept().is_ok() {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            false
+        };
+
+        let mut outputs = Outputs::new().unwrap();
+        assert!(outputs.set_off(&[DeviceKind::OpenRgb]));
+        assert!(
+            !outputs.set_off(&[DeviceKind::OpenRgb]),
+            "the same again changes nothing"
+        );
+        outputs.sync(&show);
+        for _ in 0..5 {
+            outputs.send(&show, &renderer);
+        }
+        assert!(
+            !connected(Duration::from_millis(400)),
+            "OpenRGB was not even connected to"
+        );
+        assert!(outputs.stats().is_empty());
+
+        assert!(outputs.set_off(&[]));
+        outputs.sync(&show);
+        outputs.send(&show, &renderer);
+        assert!(connected(Duration::from_secs(3)), "switched on, it connects");
+        assert_eq!(outputs.links.len(), 1);
+        // Switched off again, its connection is closed.
+        assert!(outputs.set_off(&[DeviceKind::OpenRgb]));
+        assert!(outputs.links.is_empty());
     }
 
     #[test]

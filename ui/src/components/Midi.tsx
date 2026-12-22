@@ -4,7 +4,7 @@
 
 import { Piano, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { engine, useLive, useShow, useStatus, type Binding, type KnobTarget, type MidiNote } from "../engine";
+import { engine, useExtension, useLive, useShow, useStatus, type Binding, type KnobTarget, type MidiNote } from "../engine";
 import { Switch } from "./ui";
 
 const NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
@@ -157,6 +157,7 @@ function ClockSwitch() {
 
 export function MidiSettings() {
   const midi = useStatus()?.midi;
+  const on = useExtension("midi");
   useEffect(
     () => () => {
       engine.quiet({ type: "midi_learn", target: null });
@@ -164,6 +165,14 @@ export function MidiSettings() {
     [],
   );
   if (!midi) return null;
+  if (!on) {
+    return (
+      <>
+        <h3>MIDI controller</h3>
+        <p className="hint">MIDI is off in Settings, Extensions.</p>
+      </>
+    );
+  }
   if (!midi.available) {
     return (
       <>

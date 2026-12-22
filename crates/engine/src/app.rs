@@ -17,6 +17,7 @@ use serde::Serialize;
 use tokio::sync::watch;
 
 use crate::commands::{self, Command};
+use crate::extensions::Extension;
 use crate::library::{Library, MAX_PALETTES, MAX_PATTERNS, Pattern, Saved, SavedPalette, free_path};
 use crate::live::{Live, Pending};
 use crate::midi::{self, LearnTarget, MidiEvent, MidiStatus};
@@ -252,6 +253,12 @@ pub struct Shared {
     /// How the desktop app opens a window, such as for a light's own page.
     /// Unset when the page is in a browser.
     pub windows: std::sync::OnceLock<WindowOpener>,
+    /// Which optional parts of darkRGB are switched off (Settings,
+    /// Extensions). What runs in the background watches it.
+    pub extensions: watch::Sender<crate::extensions::Switched>,
+    /// Finding WLED devices on the network, while that extension is on and
+    /// it could be started.
+    pub discovery: Mutex<Option<darkrgb_output::discovery::Discovery>>,
     /// What is happening live: held keys, a tapped tempo, a waiting scene.
     pub live: Mutex<Live>,
     /// The scene that what is playing was last the same as, so that the
@@ -287,6 +294,7 @@ impl Shared {
     ) -> Arc<Self> {
         let audio = AudioCapture::start(&show.audio.source, show.audio.sensitivity);
         let saved = library.as_ref().map(Library::load_saved).unwrap_or_default();
+        let switched = crate::extensions::Switched::from_ids(&saved.extensions_off);
         Arc::new_cyclic(|me| Self {
             me: me.clone(),
             show: Mutex::new(show),
@@ -311,6 +319,8 @@ impl Shared {
             lan: watch::Sender::new(false),
             pairing: std::sync::OnceLock::new(),
             windows: std::sync::OnceLock::new(),
+            extensions: watch::Sender::new(switched),
+            discovery: Mutex::new(None),
             live: Mutex::new(Live::default()),
             base_scene: Mutex::new(None),
             live_rev: watch::Sender::new(1),
@@ -480,8 +490,17 @@ impl Shared {
                 self.bump_live();
                 return Ok(None);
             }
-            Command::OpenLightPage { id } => return self.open_light_page(*id),
+            Command::OpenLightPage { id, browser } => {
+                if !browser {
+                    self.require(Extension::LightPages)?;
+                }
+                return self.open_light_page(*id, *browser);
+            }
+            Command::SetExtension { extension, on } => return self.set_extension(*extension, *on),
             Command::SetTest { test } => {
+                if test.is_some() {
+                    self.require(Extension::TestPatterns)?;
+                }
                 let mut test = test.clone();
                 if let Some(test) = &mut test {
                     test.mend();
@@ -581,7 +600,11 @@ impl Shared {
                 return Ok(None);
             }
             Command::RemoveMovie { id } => return self.remove_movie(id),
-            Command::AddOpenRgb { address } => return self.add_open_rgb(address),
+            Command::AddOpenRgb { address } => {
+                self.require(Extension::OpenRgb)?;
+                return self.add_open_rgb(address);
+            }
+            Command::AddSerial { .. } => self.require(Extension::Serial)?,
             Command::PinEffect { effect, pinned } => {
                 return self.change_picker(effect, |saved| {
                     saved.pinned_effects.retain(|e| e != effect);
@@ -1931,8 +1954,73 @@ impl Shared {
         }
     }
 
-    /// Shows a WLED light's own web page in a window of the desktop app.
-    fn open_light_page(&self, id: u32) -> Result<Option<String>, String> {
+    /// Whether an optional part of darkRGB is on (Settings, Extensions).
+    pub fn extension_on(&self, extension: Extension) -> bool {
+        self.extensions.borrow().on(extension)
+    }
+
+    /// Refuses, with a message saying where to switch it on, when an
+    /// extension is off.
+    pub(crate) fn require(&self, extension: Extension) -> Result<(), String> {
+        if self.extension_on(extension) {
+            Ok(())
+        } else {
+            Err(extension.off_message())
+        }
+    }
+
+    /// Switches an extension on or off at once, and keeps the choice with
+    /// the library (for this run only when there is none).
+    fn set_extension(self: &Arc<Self>, extension: Extension, on: bool) -> Result<Option<String>, String> {
+        let switched = self.extensions.borrow().with(extension, on);
+        let ids = switched.ids();
+        if self.library.is_some() {
+            self.change_saved(|saved| {
+                // Names a later version wrote are kept.
+                let known: Vec<&str> = Extension::ALL.iter().map(|e| e.id()).collect();
+                saved.extensions_off.retain(|name| !known.contains(&name.as_str()));
+                saved.extensions_off.extend(ids.iter().cloned());
+                Ok(())
+            })?;
+        } else {
+            self.saved.lock().unwrap().extensions_off = ids;
+        }
+        self.extensions.send_replace(switched);
+        match extension {
+            Extension::Discovery => self.apply_discovery(),
+            // A test showing now ends with it.
+            Extension::TestPatterns if !on => {
+                if self.live.lock().unwrap().test.take().is_some() {
+                    self.bump_live();
+                }
+            }
+            // The rest look at the switch as they go: the MIDI listener,
+            // the lights' outputs, the listeners for other devices, the
+            // beat finder and the commands above.
+            _ => {}
+        }
+        Ok(None)
+    }
+
+    /// Starts or stops finding WLED devices to match its extension.
+    pub(crate) fn apply_discovery(self: &Arc<Self>) {
+        let mut discovery = self.discovery.lock().unwrap();
+        if self.extension_on(Extension::Discovery) {
+            if discovery.is_none() {
+                *discovery = crate::start_discovery(self)
+                    .inspect_err(|e| log::warn!("device discovery is off: {e}"))
+                    .ok();
+            }
+        } else if discovery.take().is_some() {
+            log::info!("stopped finding WLED devices on the network");
+            drop(discovery);
+            self.discovered.lock().unwrap().clear();
+        }
+    }
+
+    /// Shows a WLED light's own web page in a window of the desktop app, or
+    /// in this computer's own browser.
+    fn open_light_page(&self, id: u32, browser: bool) -> Result<Option<String>, String> {
         let (name, address) = {
             let show = self.show.lock().unwrap();
             let device = show
@@ -1946,6 +2034,10 @@ impl Shared {
             (device.name.clone(), device.address.clone())
         };
         let url = light_page(&address)?;
+        if browser {
+            open::that(&url).map_err(|e| format!("could not open {url} in the browser: {e}"))?;
+            return Ok(None);
+        }
         let open = self
             .windows
             .get()
@@ -3378,6 +3470,135 @@ mod tests {
     }
 
     #[test]
+    fn an_extension_switched_off_refuses_its_commands_and_stays_off_after_a_restart() {
+        let (shared, library) = with_library("extensions");
+        let run = |command: Command| shared.execute(&command);
+        let off = |extension| Command::SetExtension { extension, on: false };
+        // Each is on to begin with, and nothing is kept for them.
+        assert!(Extension::ALL.iter().all(|e| shared.extension_on(*e)));
+        assert!(library.load_saved().extensions_off.is_empty());
+
+        // A test pattern showing ends when test patterns are switched off.
+        let strip = shared
+            .show
+            .lock()
+            .unwrap()
+            .add_device(Device::wled("Desk", "192.168.1.50", 4048, 30), None);
+        let test: darkrgb_core::test_pattern::Test =
+            serde_json::from_value(serde_json::json!({ "pattern": { "type": "zebra", "every": 5 } })).unwrap();
+        assert_eq!(
+            run(Command::SetTest {
+                test: Some(test.clone())
+            }),
+            Ok(None)
+        );
+        assert!(shared.live.lock().unwrap().test.is_some());
+        for e in [
+            Extension::TestPatterns,
+            Extension::OpenRgb,
+            Extension::Serial,
+            Extension::BeatThis,
+            Extension::TempoLookup,
+            Extension::LightPages,
+        ] {
+            assert_eq!(run(off(e)), Ok(None));
+        }
+        assert!(shared.live.lock().unwrap().test.is_none(), "the test ended");
+
+        let refused = |command: Command, what: &str| {
+            let said = run(command).unwrap_err();
+            assert!(said.contains(what) && said.contains("Settings, Extensions"), "{said}");
+        };
+        refused(
+            Command::SetTest {
+                test: Some(test.clone()),
+            },
+            "Test patterns",
+        );
+        refused(
+            Command::AddOpenRgb {
+                address: "127.0.0.1".into(),
+            },
+            "OpenRGB",
+        );
+        refused(
+            serde_json::from_value(serde_json::json!({
+                "type": "add_serial", "name": "Desk", "port": "COM3", "baud": 115200,
+                "shape": { "type": "strip", "count": 30 }
+            }))
+            .unwrap(),
+            "USB strips",
+        );
+        refused(Command::InstallBeatFinder, "Beat This!");
+        refused(
+            Command::SetBeatFinder {
+                finder: "beat_this".into(),
+            },
+            "Beat This!",
+        );
+        refused(
+            Command::LookUpTempo {
+                file: "song.mp3".into(),
+            },
+            "Tempo lookup",
+        );
+        refused(
+            Command::OpenLightPage {
+                id: strip,
+                browser: false,
+            },
+            "WLED page windows",
+        );
+        // Clearing a test, and darkRGB's own beat finder, are never refused.
+        assert_eq!(run(Command::SetTest { test: None }), Ok(None));
+        assert_eq!(
+            run(Command::SetBeatFinder {
+                finder: "darkrgb".into()
+            }),
+            Ok(None)
+        );
+        assert!(shared.beat_finder_dir().is_none());
+
+        // Kept by name with the library, in a fixed order, beside names
+        // from a later version.
+        let mut saved = library.load_saved();
+        assert_eq!(
+            saved.extensions_off,
+            [
+                "openrgb",
+                "serial",
+                "beat_this",
+                "tempo_lookup",
+                "light_pages",
+                "test_patterns"
+            ]
+        );
+        saved.extensions_off.push("holograms".into());
+        library.store_saved(&saved).unwrap();
+        let path = shared.save_path.lock().unwrap().clone();
+        let (show, _) = load_show(path.as_ref().unwrap());
+        let again = Shared::with_library(show, path, None, Some(library.clone()));
+        assert!(!again.extension_on(Extension::OpenRgb) && again.extension_on(Extension::Midi));
+
+        // Switched on again, it works again.
+        assert_eq!(
+            again.execute(&Command::SetExtension {
+                extension: Extension::TestPatterns,
+                on: true
+            }),
+            Ok(None)
+        );
+        assert_eq!(again.execute(&Command::SetTest { test: Some(test) }), Ok(None));
+        let kept = library.load_saved().extensions_off;
+        assert!(
+            kept.contains(&"holograms".to_string()) && !kept.contains(&"test_patterns".to_string()),
+            "{kept:?}"
+        );
+        // Not part of the show.
+        assert!(commands::apply(&mut Show::default(), &off(Extension::Midi)).is_err());
+    }
+
+    #[test]
     fn a_wled_lights_page_opens_in_a_window_of_the_desktop_app() {
         assert_eq!(light_page("192.168.1.50").unwrap(), "http://192.168.1.50/");
         assert_eq!(
@@ -3399,7 +3620,7 @@ mod tests {
         };
         let pixels = show.add_device(controller, None);
         let shared = Shared::new(show, None, None);
-        let open = |id| shared.execute(&Command::OpenLightPage { id });
+        let open = |id| shared.execute(&Command::OpenLightPage { id, browser: false });
         // The engine on its own, whose page is in a browser, opens none.
         assert!(open(strip).unwrap_err().contains("desktop app"));
 
@@ -3421,7 +3642,16 @@ mod tests {
         assert!(open(9999).unwrap_err().contains("not in the show"));
         assert_eq!(asked.lock().unwrap().len(), 1, "nothing else was opened");
         // Not part of the show: nothing to undo, no change saved.
-        assert!(commands::apply(&mut Show::default(), &Command::OpenLightPage { id: strip }).is_err());
+        assert!(
+            commands::apply(
+                &mut Show::default(),
+                &Command::OpenLightPage {
+                    id: strip,
+                    browser: false
+                }
+            )
+            .is_err()
+        );
     }
 
     #[test]

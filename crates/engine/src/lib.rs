@@ -11,6 +11,7 @@ pub mod commands;
 pub mod diagnostics;
 #[cfg(test)]
 mod e2e_tests;
+pub mod extensions;
 pub mod lan;
 pub mod library;
 pub mod live;
@@ -89,7 +90,6 @@ pub struct Engine {
     quit: Arc<Notify>,
     render: Option<std::thread::JoinHandle<()>>,
     runtime: Option<tokio::runtime::Runtime>,
-    _discovery: Option<Discovery>,
 }
 
 /// The folder the library of shows lives in. A show saved under the
@@ -208,9 +208,7 @@ impl Engine {
         }
 
         // Discovery is a convenience. Without it devices are added by address.
-        let discovery = start_discovery(shared.clone())
-            .inspect_err(|e| log::warn!("device discovery is off: {e}"))
-            .ok();
+        shared.apply_discovery();
 
         let quit = Arc::new(Notify::new());
         runtime.spawn(save_when_changed(shared.clone()));
@@ -264,7 +262,6 @@ impl Engine {
             quit,
             render: Some(render),
             runtime: Some(runtime),
-            _discovery: discovery,
         })
     }
 
@@ -275,6 +272,8 @@ impl Engine {
 
     fn stop_all(&mut self) {
         self.quit.notify_waiters();
+        // Its thread holds the engine only weakly; this ends it.
+        drop(self.shared.discovery.lock().unwrap().take());
         if let Some(runtime) = self.runtime.take() {
             runtime.shutdown_timeout(Duration::from_secs(2));
         }
@@ -333,11 +332,14 @@ async fn refresh_networks(shared: Arc<Shared>) {
     }
 }
 
-fn start_discovery(shared: Arc<Shared>) -> Result<Discovery, String> {
+/// Starts finding WLED devices on the network. The engine is held weakly,
+/// so the discovery kept in it does not keep it alive.
+pub(crate) fn start_discovery(shared: &Arc<Shared>) -> Result<Discovery, String> {
+    let shared = Arc::downgrade(shared);
     Discovery::start(move |event| match event {
         Event::Found(found) => {
+            let Some(shared) = shared.upgrade() else { return };
             // Ask the device about itself off the discovery thread.
-            let shared = shared.clone();
             std::thread::spawn(move || {
                 // Use the first advertised address that actually answers.
                 for host in &found.hosts {
@@ -356,6 +358,10 @@ fn start_discovery(shared: Arc<Shared>) -> Result<Discovery, String> {
                 }
             });
         }
-        Event::Lost { key } => shared.forget_discovered(&key),
+        Event::Lost { key } => {
+            if let Some(shared) = shared.upgrade() {
+                shared.forget_discovered(&key);
+            }
+        }
     })
 }
