@@ -34,11 +34,14 @@ forty-nine ready-made scenes and four sets of six for kinds of music, sixty-four
 them LedFx's own), pads, keys and MIDI controllers, autopilot, any slider tied to the music, and undo. The
 timeline plays, records and edits, and has not yet been used for a whole show by anyone.
 
-**Not yet tried with real LEDs.** Every device check so far used stand-ins written from each protocol.
+**Tried with real WLED lights over Wi-Fi.** WLED over Ethernet, sACN and Art-Net controllers, OpenRGB and
+strips on a USB cable have not been tried with real lights yet, only checked against stand-ins written from
+each protocol.
+
 Beat finding has been measured on real songs and is right for most; some songs still trip it (it can sit
 on the off-beat, and a fast song can be read at two thirds of its speed), less so when the song's tempo
-is known from its tags, typed in, or looked up. What has been tried on Linux and
-Windows, and what has not, is in [docs/roadmap.md](docs/roadmap.md).
+is known from its tags, typed in, or looked up. What has been tried on Linux and Windows, and what has not,
+is in [docs/roadmap.md](docs/roadmap.md).
 
 **Flashing lights.** Fast flashing can trigger seizures in people with photosensitive epilepsy. Each show has
 a flash limit that holds flashing to three a second: strobes slow down to that, and anything else that
@@ -254,10 +257,11 @@ darkrgb-cli midi-test      list MIDI controllers and print what they send
 darkrgb-cli --help         all options
 ```
 
-### The check that still needs real hardware
+### Checking your WLED lights
 
 Run `darkrgb-cli ddp-test` followed by a WLED device's IP address. A white dot should glide along the lights
-without stutter for 20 seconds, and the command prints how steady the stream was. Please report what it prints,
+without stutter for 20 seconds, and the command prints how steady the stream was. darkRGB has
+been tried with real lights over Wi-Fi and not yet over Ethernet, so reports are still welcome: what it prints,
 the WLED version, the LED count, and whether the device is on WiFi or Ethernet.
 
 ## Build from source
@@ -298,7 +302,7 @@ crates/engine    the engine as a library (commands, live state, MIDI, pairing, l
 crates/desktop   darkrgb, the app window (Tauri)
 crates/sim       a pretend WLED device for tests
 ui/              the interface (React, TypeScript, Vite)
-tools/           the script that lists third-party licences for a build
+tools/           scripts for builds: list third-party licences, check the glibc Linux files need
 docs/            research, architecture, roadmap
 ```
 
