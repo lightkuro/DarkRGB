@@ -309,7 +309,7 @@ docs/            research, architecture, roadmap
 - [docs/roadmap.md](docs/roadmap.md): where each part stands, what has been tried, what comes next.
 - [CHANGELOG.md](CHANGELOG.md): what's new in each version.
 
-## Thanks
+## Credits
 
 To [LedFx](https://github.com/LedFx/LedFx) (GPL-3.0), by Austin Hodges and the LedFx contributors. Since
 0.12.0, twenty-three of its effects and thirteen of its gradients are here, translated from its Python into
@@ -319,6 +319,8 @@ between scenes, blur, pitch to colour, the light-by-light view and the GIF playe
 comparison; see [docs/research.md](docs/research.md).
 To [WLED](https://kno.wled.ge), which most of the lights this was written for run, and to
 [OpenRGB](https://openrgb.org), whose published protocol the computer-lights output follows.
+
+Developed with Opus 5.5/5.6
 
 ## Licence
 
