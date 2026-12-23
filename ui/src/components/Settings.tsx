@@ -930,8 +930,8 @@ function ShowFile({ show }: { show: Show }) {
         </div>
       </div>
       <p className="hint">
-        The flash limit, frames per second, sound source, speaker delay and brightness ceiling belong to this
-        computer, not to a show: they stay as they are when you open another show.
+        Frames per second, sound source, speaker delay and maximum brightness belong to this computer, not to a
+        show: they stay as they are when you open another show. The flash limit is kept with each show.
       </p>
     </>
   );
