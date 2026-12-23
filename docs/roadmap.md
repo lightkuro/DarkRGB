@@ -23,8 +23,8 @@ thousand LEDs) and for house and yard shows (many controllers, 5,000 to 50,000 L
 | Sound from the computer, no setup | works on PulseAudio and PipeWire | works |
 | The app window | works, keys and music player included | built by the project's checks; opened by few people so far |
 | Beat finding on real music | measured on fifteen Creative Commons songs: tempo right for twelve when the song is read whole | the same code |
-| Real WLED devices | **not yet tried** | **not yet tried** |
-| sACN, Art-Net, OpenRGB, serial strips | checked against stand-ins written from each protocol | the same code |
+| Real WLED devices | tried over Wi-Fi (on Linux or Windows was not recorded); **not yet over Ethernet** | see Linux |
+| sACN, Art-Net, OpenRGB, serial strips | checked against stand-ins written from each protocol; **no real ones yet** | the same code |
 | MIDI controllers | message handling tested; no real controller yet | the same |
 | Installers | the `.deb` and AppImage build; the update button swapped an AppImage in a test | the setup program builds; its update path is not yet tried |
 | Screen colours | works in a browser; the Linux app window may not offer screen sharing | not yet tried |
