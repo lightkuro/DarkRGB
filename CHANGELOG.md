@@ -15,8 +15,8 @@ Five effects that keep time, each at a rate tied to the tempo.
   - **Swell**: everything swelling and fading together, brightest on the beat.
   - **Fill up**: light filling from the left, the right, the middle or the sides, then draining away.
   - **Colour step**: every light changing to the next colour, two to twelve colours in turn.
-- Side to side, Swell and Colour step change suddenly, so under the show's flash limit they slow to a half or
-  a quarter of the rate, still on the beat, and say so in their settings.
+- All but Sine wave light or darken a large part at once, so under the show's flash limit they halve their rate
+  until they are within it, still on the beat, and say so in their settings.
 
 ## 0.20.0
 

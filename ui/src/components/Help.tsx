@@ -141,12 +141,12 @@ const TOPICS: Topic[] = [
       {
         list: [
           "In this show: play, change or delete any scene.",
-          "Add a scene: sets of six for kinds of music, forty-nine ready-made scenes, looks you have kept from other shows, or a new empty scene.",
+          "Add a scene: ready-made sets of six, sixty-seven ready-made scenes, looks you have kept from other shows, or a new empty scene.",
           "Find a scene by typing part of its name.",
         ],
       },
-      { head: "Sets for kinds of music" },
-      "In the scene manager, under Add a scene: House and techno, Rock, Hip-hop and R&B, Chill and lounge. Each brings six scenes that go together, two calm, two steady and two big, filed in a set of their own, and starts using that set, so Next and autopilot move between them as the song builds and drops.",
+      { head: "Ready-made sets" },
+      "In the scene manager, under Add a scene: House and techno, Rock, Hip-hop and R&B, Chill and lounge, and three in time with the beat: In time, Sway (for slower songs) and Left, right, centre (for several lights). Each brings six scenes that go together, two calm, two steady and two big, filed in a set of their own, and starts using that set, so Next and autopilot move between them as the song builds and drops.",
       { head: "Kinds of scene of your own" },
       "Besides quiet, in between and big, you can name kinds of your own in Settings, under Live and keys (Chorus, Build-up, Slow). Give a scene its kind from its menu; Next can then go to the next scene of that kind, and a pad in the Live view can do the same.",
       { head: "Sets of scenes" },
@@ -173,7 +173,7 @@ const TOPICS: Topic[] = [
       {
         list: [
           "Alternating flash: colours repeating along the lights, A B A B or A B C, each colour's blocks flashing in turn. Size the blocks by how many there are, or by a percentage of the length.",
-          "In time with the beat: Sine wave, Side to side (left and right, sides and middle, top and bottom, corners, or light by light), Swell, Fill up and Colour step. Their Rate is how many cycles to a beat: 4× is four a beat, 1× one a beat, ⅛× one every eight beats. With no tempo found, they keep time as if at 120 beats a minute. Under a flash limit, the ones that change suddenly go at a half or a quarter of the rate instead.",
+          "In time with the beat: Sine wave, Side to side (left and right, sides and middle, top and bottom, corners, or light by light), Swell, Fill up and Colour step. Their Rate is how many cycles to a beat: 4× is four a beat, 1× one a beat, ⅛× one every eight beats. With no tempo found, they keep time as if at 120 beats a minute. Under a flash limit, all but Sine wave halve their rate until they are within it.",
           "Screen colours: the colours on your screen, around its edges for a strip behind a monitor, across it, one colour for the room, or the picture on a matrix. Press \"Share the screen\" in its settings and choose the screen or a window. If the app's window cannot share, open darkRGB in a browser on the same computer and share from there.",
         ],
       },

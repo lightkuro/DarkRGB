@@ -5,8 +5,8 @@
 //!
 //! With a tempo found or tapped, a cycle starts on the beat. With none, the
 //! beat is taken as 120 a minute, so the rate still means something. Those
-//! that change suddenly slow themselves, in whole steps of the rate, to stay
-//! under the show's flash limit.
+//! that light and darken a large part at once halve their rate until they are
+//! under the show's flash limit, which keeps them on the beat.
 
 use std::f32::consts::TAU;
 
@@ -246,7 +246,9 @@ impl SideToSide {
             // A strip's corners are its quarters, every other one.
             3 if ctx.flat => (x * 4.0).floor().clamp(0.0, 3.0) as i64 % 2,
             3 => i64::from(left != (y < 0.5)),
-            4 => i64::from(ctx.light % 2),
+            // Every other light; with only one light, its halves instead,
+            // so a lone light is not switched wholly on and off.
+            4 if ctx.lights >= 2 => i64::from(ctx.light % 2),
             _ => i64::from(!left),
         }
     }
@@ -366,7 +368,7 @@ impl FillUp {
                 description: "Light filling the lights from one side, the middle or the sides, then draining away, once a cycle.",
                 category: IN_TIME,
                 audio: false,
-                flash: FlashUse::None,
+                flash: FlashUse::Capped,
                 reacts: &[],
                 params: vec![
                     ParamSpec::palette("palette", "Colours", "neon"),
@@ -397,7 +399,8 @@ impl Effect for FillUp {
     }
 
     fn update(&mut self, ctx: &FrameCtx) {
-        self.clock.update(ctx, per_beat(self.rate));
+        // Everything lit and then dark again is a flash when it is quick.
+        self.clock.update(ctx, capped(per_beat(self.rate), ctx));
     }
 
     fn shade(&self, x: f32, _y: f32, _ctx: &FrameCtx) -> Rgb {
@@ -590,6 +593,17 @@ mod tests {
         // Top and bottom on a matrix.
         let mut rows = make("side_to_side", &[("split", text("Top/bottom"))]);
         assert!(at(&mut rows, 0.1, 0.5, 0.2) > 0.9 && at(&mut rows, 0.1, 0.5, 0.8) < 0.01);
+        // Light by light: every other light, or a lone light's halves.
+        let mut lights = make("side_to_side", &[("split", text("Lights"))]);
+        let on = |fx: &mut Box<dyn Effect>, beats: f64, light: u32, lights: u32, x: f32| {
+            let mut c = ctx(beats, 120.0, true);
+            (c.light, c.lights) = (light, lights);
+            fx.update(&c);
+            bright(fx.shade(x, 0.5, &c))
+        };
+        assert!(on(&mut lights, 0.1, 0, 3, 0.9) > 0.9 && on(&mut lights, 0.1, 1, 3, 0.1) < 0.01);
+        assert!(on(&mut lights, 1.1, 1, 3, 0.1) > 0.9 && on(&mut lights, 1.1, 2, 3, 0.9) < 0.01);
+        assert!(on(&mut lights, 0.1, 0, 1, 0.2) > 0.9 && on(&mut lights, 0.1, 0, 1, 0.8) < 0.01);
     }
 
     #[test]

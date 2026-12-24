@@ -371,8 +371,8 @@ from the bottom on a phone. It sends the same commands, so a show made in one la
 `crates/core/src/beat_effects.rs` holds effects whose movement is counted in cycles of the tempo, with one
 setting for all of them, `rate` ("Rate, × the tempo": 4×, 2×, 1×, ½×, ¼×, ⅛× cycles a beat; a choice, so a
 show stores the label). A `Clock` takes `ctx.beats × rate` while `audio.bpm` is above zero, so a cycle starts
-on a beat, and otherwise runs on from where it was at 120 beats a minute. Those that change suddenly (Side to
-side, Swell, Colour step) are `FlashUse::Capped`: `capped()` halves the rate until its changes a second are
+on a beat, and otherwise runs on from where it was at 120 beats a minute. Those that light or darken a large
+part at once (all but Sine wave) are `FlashUse::Capped`: `capped()` halves the rate until its changes a second are
 under `ctx.flash_cap`, which keeps them on the beat. They are listed in the picker as "In time with the beat"
 (`effect::IN_TIME`) and react to "the beat" for the picker's filter. `ParamSpec::chosen` lets a choice start
 on an option other than its first.

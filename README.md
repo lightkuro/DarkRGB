@@ -30,7 +30,7 @@ Or start blank. The kind of show only decides what it begins with; everything ca
 ## Status
 
 Version 0.21.0. Audio-reactive mode and live control are both complete enough to run a show with:
-forty-nine ready-made scenes and four sets of six for kinds of music, sixty-nine effects (twenty-three of
+sixty-seven ready-made scenes and seven sets of six, sixty-nine effects (twenty-three of
 them LedFx's own), pads, keys and MIDI controllers, autopilot, any slider tied to the music, and undo. The
 timeline plays, records and edits, and has not yet been used for a whole show by anyone.
 
@@ -88,8 +88,8 @@ What works today:
 - Colours from built-in palettes or palettes of your own.
 - Quiet parts of a song are dimmer and calmer and drops hit harder; a setting says how much.
 - Effects are chosen from tiles with a moving preview of each, in sections, with a search box.
-- A scene manager: forty-nine ready-made scenes, sets of six for kinds of music (house and techno, rock,
-  hip-hop and R&B, chill and lounge), sets of scenes for different occasions, and changing a scene out of
+- A scene manager: sixty-seven ready-made scenes, sets of six for kinds of music (house and techno, rock,
+  hip-hop and R&B, chill and lounge) and in time with the beat (In time, Sway, and Left, right, centre), sets of scenes for different occasions, and changing a scene out of
   sight while the lights play another.
 - Play, Pause, Stop and Output. darkRGB starts stopped: Stop darkens the lights and keeps a dimmed still of
   the show in the preview, Pause holds the picture, and Output sends the lights black while the preview plays

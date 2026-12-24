@@ -454,7 +454,7 @@ export function SceneManager() {
               )}
               {packs.length > 0 && (
                 <>
-                  <h3>Sets for kinds of music</h3>
+                  <h3>Ready-made sets</h3>
                   <p className="hint">
                     Six scenes that go together: two calm, two steady, two big, so Next and autopilot have somewhere to
                     go when the song builds or drops.

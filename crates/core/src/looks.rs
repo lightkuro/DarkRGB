@@ -891,6 +891,317 @@ pub const LOOKS: &[Look] = &[
             )
         }],
     },
+    // ----- In time: patterns locked to the tempo (beat_effects.rs).
+    Look {
+        name: "Slow roll",
+        description: "A long blue wave rolling across, one every eight beats.",
+        mood: Mood::Calm,
+        layers: &[layer(
+            "sine_wave",
+            &[
+                ("palette", T("ocean")),
+                ("rate", T("⅛×")),
+                ("waves", N(1.5)),
+                ("depth", N(0.7)),
+            ],
+        )],
+    },
+    Look {
+        name: "Undertow",
+        description: "Green and blue swelling and settling, once a bar.",
+        mood: Mood::Calm,
+        layers: &[layer(
+            "swell",
+            &[("palette", T("aurora")), ("rate", T("¼×")), ("depth", N(0.55))],
+        )],
+    },
+    Look {
+        name: "Ping pong",
+        description: "Pink on the left, then blue on the right, a beat each.",
+        mood: Mood::Steady,
+        layers: &[layer(
+            "side_to_side",
+            &[
+                ("colour", T("#ff2a6a")),
+                ("second", T("#2a7aff")),
+                ("rate", T("1×")),
+                ("fade", N(0.3)),
+                ("waiting", N(0.1)),
+            ],
+        )],
+    },
+    Look {
+        name: "Rolling",
+        description: "Neon waves rolling out from the middle, one a beat.",
+        mood: Mood::Steady,
+        layers: &[layer(
+            "sine_wave",
+            &[
+                ("palette", T("neon")),
+                ("rate", T("1×")),
+                ("waves", N(2.0)),
+                ("direction", T("Out")),
+                ("depth", N(0.85)),
+            ],
+        )],
+    },
+    Look {
+        name: "Centre stage",
+        description: "White on the sides, then red in the middle, twice a beat, over colours that step each beat.",
+        mood: Mood::Big,
+        layers: &[
+            LookLayer {
+                opacity: 0.3,
+                ..layer(
+                    "colour_step",
+                    &[("palette", T("rainbow")), ("rate", T("1×")), ("fade", N(0.25))],
+                )
+            },
+            LookLayer {
+                // Brighter in the biggest parts of a song.
+                links: &[(LINK_STRENGTH, Source::Energy, 0.2)],
+                opacity: 0.8,
+                ..layer(
+                    "side_to_side",
+                    &[
+                        ("colour", T("#ffffff")),
+                        ("second", T("#ff2030")),
+                        ("split", T("Sides/middle")),
+                        ("rate", T("2×")),
+                    ],
+                )
+            },
+        ],
+    },
+    Look {
+        name: "Fill the room",
+        description: "Colour closing in from both sides and draining away each beat, with a swell under it.",
+        mood: Mood::Big,
+        layers: &[
+            layer(
+                "fill_up",
+                &[("palette", T("neon")), ("rate", T("1×")), ("from", T("Sides"))],
+            ),
+            LookLayer {
+                opacity: 0.25,
+                ..layer("swell", &[("palette", T("neon")), ("rate", T("½×")), ("depth", N(0.9))])
+            },
+        ],
+    },
+    // ----- Sway: slower songs, still in time.
+    Look {
+        name: "Low tide",
+        description: "A slow warm wave, longer than the lights, every eight beats.",
+        mood: Mood::Calm,
+        layers: &[layer(
+            "sine_wave",
+            &[
+                ("palette", T("sunset")),
+                ("rate", T("⅛×")),
+                ("waves", N(0.6)),
+                ("depth", N(0.55)),
+            ],
+        )],
+    },
+    Look {
+        name: "Soft focus",
+        description: "Pastel colours swelling gently every eight beats.",
+        mood: Mood::Calm,
+        layers: &[layer(
+            "swell",
+            &[("palette", T("candy")), ("rate", T("⅛×")), ("depth", N(0.5))],
+        )],
+    },
+    Look {
+        name: "Tick tock",
+        description: "Orange on the left, then pink on the right, two beats each, fading between.",
+        mood: Mood::Steady,
+        layers: &[layer(
+            "side_to_side",
+            &[
+                ("colour", T("#ff8a3d")),
+                ("second", T("#ff2a6a")),
+                ("rate", T("½×")),
+                ("fade", N(0.6)),
+                ("waiting", N(0.15)),
+            ],
+        )],
+    },
+    Look {
+        name: "Bar by bar",
+        description: "Soft colours that change once a bar, spread a little along the lights.",
+        mood: Mood::Steady,
+        layers: &[layer(
+            "colour_step",
+            &[
+                ("palette", T("candy")),
+                ("rate", T("¼×")),
+                ("steps", N(4.0)),
+                ("fade", N(0.6)),
+                ("spread", N(0.25)),
+            ],
+        )],
+    },
+    Look {
+        name: "Swing",
+        description: "A neon wave closing in on the middle each beat, over colours changing every two.",
+        mood: Mood::Big,
+        layers: &[
+            LookLayer {
+                opacity: 0.25,
+                ..layer(
+                    "colour_step",
+                    &[("palette", T("candy")), ("rate", T("½×")), ("fade", N(0.5))],
+                )
+            },
+            layer(
+                "sine_wave",
+                &[
+                    ("palette", T("neon")),
+                    ("rate", T("1×")),
+                    ("direction", T("In")),
+                    ("depth", N(0.9)),
+                ],
+            ),
+        ],
+    },
+    Look {
+        name: "Rise",
+        description: "Pink to gold filling from the left every two beats, with a swell on each beat.",
+        mood: Mood::Big,
+        layers: &[
+            layer(
+                "fill_up",
+                &[("palette", T("lf_spring")), ("rate", T("½×")), ("from", T("Left"))],
+            ),
+            LookLayer {
+                opacity: 0.25,
+                ..layer(
+                    "swell",
+                    &[("palette", T("candy")), ("rate", T("1×")), ("depth", N(0.9))],
+                )
+            },
+        ],
+    },
+    // ----- Left, right, centre: lights and parts of them taking turns.
+    Look {
+        name: "Two tone",
+        description: "Every other light in green, then the rest in violet, fading slowly from one to the other.",
+        mood: Mood::Calm,
+        layers: &[layer(
+            "side_to_side",
+            &[
+                ("colour", T("#22e39a")),
+                ("second", T("#7a4dff")),
+                ("split", T("Lights")),
+                ("rate", T("⅛×")),
+                ("fade", N(1.0)),
+                ("waiting", N(0.35)),
+            ],
+        )],
+    },
+    Look {
+        name: "Horizon",
+        description: "Orange above, then blue below, a bar each, fading slowly between.",
+        mood: Mood::Calm,
+        layers: &[layer(
+            "side_to_side",
+            &[
+                ("colour", T("#ff8a3d")),
+                ("second", T("#3f8fe0")),
+                ("split", T("Top/bottom")),
+                ("rate", T("¼×")),
+                ("fade", N(1.0)),
+                ("waiting", N(0.3)),
+            ],
+        )],
+    },
+    Look {
+        name: "Call and answer",
+        description: "Every other light answering the rest on each beat, pink and aqua.",
+        mood: Mood::Steady,
+        layers: &[layer(
+            "side_to_side",
+            &[
+                ("colour", T("#ff2bd6")),
+                ("second", T("#2bffd9")),
+                ("split", T("Lights")),
+                ("rate", T("1×")),
+                ("fade", N(0.25)),
+                ("waiting", N(0.08)),
+            ],
+        )],
+    },
+    Look {
+        name: "Crosswalk",
+        description: "Opposite corners lit in turn on each beat, yellow and blue.",
+        mood: Mood::Steady,
+        layers: &[layer(
+            "side_to_side",
+            &[
+                ("colour", T("#f5ff2b")),
+                ("second", T("#2b8cff")),
+                ("split", T("Corners")),
+                ("rate", T("1×")),
+                ("fade", N(0.2)),
+            ],
+        )],
+    },
+    Look {
+        name: "Crossfire",
+        description: "Corners in white and red twice a beat, over neon stepping each half beat.",
+        mood: Mood::Big,
+        layers: &[
+            LookLayer {
+                opacity: 0.3,
+                ..layer(
+                    "colour_step",
+                    &[("palette", T("neon")), ("rate", T("2×")), ("fade", N(0.1))],
+                )
+            },
+            LookLayer {
+                links: &[(LINK_STRENGTH, Source::Energy, 0.2)],
+                opacity: 0.8,
+                ..layer(
+                    "side_to_side",
+                    &[
+                        ("colour", T("#ffffff")),
+                        ("second", T("#ff2030")),
+                        ("split", T("Corners")),
+                        ("rate", T("2×")),
+                    ],
+                )
+            },
+        ],
+    },
+    Look {
+        name: "All hands",
+        description: "Neon waves rolling out, two a beat, with the sides and then the middle lit white, a beat each.",
+        mood: Mood::Big,
+        layers: &[
+            layer(
+                "sine_wave",
+                &[
+                    ("palette", T("neon")),
+                    ("rate", T("2×")),
+                    ("waves", N(2.0)),
+                    ("direction", T("Out")),
+                ],
+            ),
+            LookLayer {
+                opacity: 0.45,
+                ..layer(
+                    "side_to_side",
+                    &[
+                        ("colour", T("#ffffff")),
+                        ("second", T("#ffffff")),
+                        ("split", T("Sides/middle")),
+                        ("rate", T("1×")),
+                    ],
+                )
+            },
+        ],
+    },
 ];
 
 impl Kind {
@@ -998,6 +1309,35 @@ pub const PACKS: &[Pack] = &[
         name: "Chill and lounge",
         description: "Slow and warm: the tune more than the beat.",
         looks: ["Sunset", "Tide", "Lounge", "Melody", "Golden hour", "Warm lift"],
+    },
+    Pack {
+        name: "In time",
+        description: "Waves, turns and fills locked to the tempo, landing on the beat.",
+        looks: [
+            "Slow roll",
+            "Undertow",
+            "Rolling",
+            "Ping pong",
+            "Centre stage",
+            "Fill the room",
+        ],
+    },
+    Pack {
+        name: "Sway",
+        description: "Slower songs: long waves, gentle swells and colours that change on the bar.",
+        looks: ["Low tide", "Soft focus", "Bar by bar", "Tick tock", "Swing", "Rise"],
+    },
+    Pack {
+        name: "Left, right, centre",
+        description: "For several lights: lights, halves and corners taking turns in time.",
+        looks: [
+            "Two tone",
+            "Horizon",
+            "Call and answer",
+            "Crosswalk",
+            "Crossfire",
+            "All hands",
+        ],
     },
 ];
 
