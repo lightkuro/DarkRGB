@@ -141,6 +141,14 @@ jobs:
           # A build with no installer is a failed build.
           test -n "$(ls installers)"
 
+      # The app is a windowed program on Windows and wrapped in a launcher
+      # in the AppImage; an assistant talks to it over its input and output.
+      - name: Check that the programs can serve an AI assistant
+        shell: bash
+        run: |
+          shopt -s nullglob
+          ${{ matrix.python }} tools/check_mcp.py dist/darkrgb${{ matrix.exe }} dist/darkrgb-cli${{ matrix.exe }} installers/*.AppImage
+
       # A program that needs a newer glibc works here and fails to start on
       # other people's computers, so it is looked for before anything is
       # handed out.

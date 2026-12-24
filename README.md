@@ -326,7 +326,7 @@ crates/engine    the engine as a library (commands, live state, MIDI, pairing, l
 crates/desktop   darkrgb, the app window (Tauri)
 crates/sim       a pretend WLED device for tests
 ui/              the interface (React, TypeScript, Vite)
-tools/           scripts for builds: list third-party licences, check the glibc Linux files need
+tools/           scripts for builds: list third-party licences, check the glibc Linux files need and the assistant's side
 docs/            research, architecture, roadmap
 ```
 
