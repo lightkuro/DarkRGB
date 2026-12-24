@@ -1,5 +1,23 @@
 # What's new
 
+## 0.21.0
+
+Five effects that keep time, each at a rate tied to the tempo.
+
+- **In time with the beat**, a new section of effects. Each has **Rate, × the tempo**: 4×, 2×, 1×, ½×, ¼× or
+  ⅛×, from four times a beat to once every eight beats. With a tempo found or tapped, each cycle starts on
+  the beat; with none, they keep time as if at 120 beats a minute.
+  - **Sine wave**: a smooth wave of light rolling right, left, out from the middle or in to it, one wave a
+    cycle. On a matrix it can be drawn as a line. How many waves fit across can be set.
+  - **Side to side**: two parts lit in turn, one each cycle: left and right, the sides and the middle, top
+    and bottom, opposite corners, or every other light. Each part has its own colour; "Fade between" softens
+    the change.
+  - **Swell**: everything swelling and fading together, brightest on the beat.
+  - **Fill up**: light filling from the left, the right, the middle or the sides, then draining away.
+  - **Colour step**: every light changing to the next colour, two to twelve colours in turn.
+- Side to side, Swell and Colour step change suddenly, so under the show's flash limit they slow to a half or
+  a quarter of the rate, still on the beat, and say so in their settings.
+
 ## 0.20.0
 
 Extensions you can switch off, a WLED light's page one click away, and NewSimple, a new layout to try.

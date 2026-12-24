@@ -40,6 +40,7 @@ pub fn registry() -> &'static [EffectDef] {
             .chain(crate::more_effects::hits_and_beats())
             .chain(crate::extra_effects::hits_and_beats())
             .chain(crate::stage_effects::hits_and_beats())
+            .chain(crate::beat_effects::all())
             .chain([Plasma::def(), Flow::def()])
             .chain(crate::more_effects::ambient())
             .chain(crate::extra_effects::ambient())
@@ -85,7 +86,8 @@ fn reacts_of(id: &str) -> &'static [&'static str] {
         "lf_power" => &["bass", "mids", "highs", "hits"],
         "lf_pitch_spectrum" => &["tune", "bass", "mids", "highs"],
         "beat_pulse" | "sweep" | "chase" | "ripple" | "tiles" | "steps" | "lightning" | "alternate" | "repeating"
-        | "beams" | "strobe" | "scanner" | "marquee" | "lf_bar" | "lf_multibar" | "lf_bpm_strobe" => &["beat"],
+        | "beams" | "strobe" | "scanner" | "marquee" | "lf_bar" | "lf_multibar" | "lf_bpm_strobe" | "sine_wave"
+        | "side_to_side" | "swell" | "fill_up" | "colour_step" => &["beat"],
         "lf_strobe" => &["beat", "hits"],
         "fire"
         | "rings"

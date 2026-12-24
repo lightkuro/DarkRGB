@@ -4,6 +4,7 @@
 //! in `darkrgb-output`, and the application in `darkrgb-engine`.
 
 pub mod audio;
+mod beat_effects;
 pub mod color;
 pub mod effect;
 pub mod effects;

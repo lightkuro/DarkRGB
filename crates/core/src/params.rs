@@ -106,6 +106,17 @@ impl ParamSpec {
         }
     }
 
+    /// For a choice: starts on this option instead of the first.
+    pub fn chosen(mut self, option: &'static str) -> Self {
+        debug_assert!(
+            matches!(&self.kind, ParamKind::Choice { options } if options.contains(&option)),
+            "{option:?} is not one of {}'s options",
+            self.id
+        );
+        self.default = ParamValue::Text(option.to_string());
+        self
+    }
+
     pub fn words(id: &'static str, label: &'static str, default: &'static str, max: usize) -> Self {
         Self {
             id,

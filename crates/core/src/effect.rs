@@ -107,6 +107,8 @@ pub enum FlashUse {
 pub const FOLLOWS_SOUND: &str = "Follows the sound";
 pub const HITS_AND_BEATS: &str = "Hits and beats";
 pub const AMBIENT: &str = "Ambient";
+/// Patterns that move at a rate tied to the tempo (see `beat_effects.rs`).
+pub const IN_TIME: &str = "In time with the beat";
 /// Effects kept for the shows that use them, listed last: ones that
 /// LedFx's own do better, and ones that mostly flash at random.
 pub const OLDER: &str = "Older effects";
