@@ -29,7 +29,7 @@ const MAX_SPIN: f32 = 360.0;
 const MAX_LAYERS: usize = 32;
 /// Most effects inside pinned folders. They play on top of every scene.
 const MAX_PINNED: usize = 16;
-const MAX_SCENES: usize = 200;
+pub(crate) const MAX_SCENES: usize = 200;
 const MAX_SCENE_SETS: usize = 16;
 /// The most zones one strip can be cut into at a time.
 const MAX_ZONES: usize = 32;
@@ -1439,6 +1439,11 @@ fn checked_param(effect: &str, param: &str, value: &ParamValue) -> Result<ParamV
         (ParamKind::Movie, ParamValue::Text(v)) if darkrgb_core::movie::id_ok(v) => Ok(ParamValue::Text(v.clone())),
         // Words: what was typed, without control characters, cut to length.
         (ParamKind::Words { max }, ParamValue::Text(v)) => Ok(ParamValue::Text(
+            v.chars().filter(|c| !c.is_control()).take(*max).collect(),
+        )),
+        // A formula, kept as typed even while it cannot be read: the
+        // pattern plays the last one that could.
+        (ParamKind::Formula { max }, ParamValue::Text(v)) => Ok(ParamValue::Text(
             v.chars().filter(|c| !c.is_control()).take(*max).collect(),
         )),
         // The user's own colours, written out. Stored tidied.

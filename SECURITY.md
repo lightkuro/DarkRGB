@@ -26,6 +26,13 @@
   network you do not trust. Other devices are off unless you switch them on.
 - A paired device can do everything the computer can with the show, except see the code, switch other
   devices on or off, forget devices, update darkRGB, or use the tempo lookup key.
+- With AI assistants switched on (Settings, Extensions; off unless you switch them on), a program on this
+  computer can use the tools in `crates/engine/src/assistant/tools.rs`: read and change the show's lights,
+  scenes, sets and groups, keep palettes, and play scenes. An assistant's program starts `darkrgb mcp`, which
+  passes each call to the darkRGB that is open, over 127.0.0.1. Other devices are refused, even paired ones, and
+  so is any request a web page could send. The tools cannot change the flash limit, files, songs, settings,
+  extensions, other devices or updates, and do not give out lights' addresses. What the tools return goes to
+  the model the assistant uses, which may be online. Formulas an assistant writes can only do arithmetic.
 - It sends lighting data to the devices you add, over UDP (DDP, sACN or Art-Net), and asks WLED devices for
   their details over HTTP.
   It looks for WLED devices with mDNS, and scans a network range only when you ask it to.

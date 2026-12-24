@@ -173,6 +173,7 @@ const TOPICS: Topic[] = [
       {
         list: [
           "Alternating flash: colours repeating along the lights, A B A B or A B C, each colour's blocks flashing in turn. Size the blocks by how many there are, or by a percentage of the length.",
+          "Formula, under Write your own: a pattern you write, with one formula for the colour of each LED and one for how bright it is. wave(x * 2 - beat) is a wave rolling right; pulse(r * 3 - beat, 0.3) is rings going out; y > 1 - bass is a bar that jumps with the bass. The (?) by each box lists what can be used.",
           "In time with the beat: Sine wave, Side to side (left and right, sides and middle, top and bottom, corners, or light by light), Swell, Fill up and Colour step. Their Rate is how many cycles to a beat: 4× is four a beat, 1× one a beat, ⅛× one every eight beats. With no tempo found, they keep time as if at 120 beats a minute. Under a flash limit, all but Sine wave halve their rate until they are within it.",
           "Screen colours: the colours on your screen, around its edges for a strip behind a monitor, across it, one colour for the room, or the picture on a matrix. Press \"Share the screen\" in its settings and choose the screen or a window. If the app's window cannot share, open darkRGB in a browser on the same computer and share from there.",
         ],
@@ -330,13 +331,37 @@ const TOPICS: Topic[] = [
     ],
   },
   {
+    id: "assistants",
+    title: "AI assistants: Claude or a local model",
+    blocks: [
+      "An AI program on this computer can make scenes, sets, patterns and light layouts for you. It works with any program that speaks MCP, such as Claude Desktop, Claude Code, or LM Studio with a model of your own.",
+      {
+        list: [
+          "Settings, Extensions: switch on AI assistants and press Copy.",
+          "Claude Desktop: Settings, Developer, Edit Config, and paste. LM Studio: edit mcp.json, and paste. Claude Code: choose its tab and run the line shown. Then restart the program.",
+          "Keep darkRGB open and ask, for example: \"Look at my darkRGB lights and make a set of six scenes for a house party.\"",
+        ],
+      },
+      { head: "What it can do" },
+      {
+        list: [
+          "Look at your lights, scenes and sets; add and arrange planned lights, bent into shapes too; make and change scenes and sets; write new patterns with the Formula effect; keep palettes.",
+          "Test its work: it plays a scene off to the side, without touching your lights, and gets a picture and a list of problems to fix.",
+          "Play a scene, or stop, when you ask it to.",
+        ],
+      },
+      { head: "What it cannot do" },
+      "It cannot change the flash limit, your files, songs or settings, and it is not told your lights' addresses. Undo takes back anything it did, one step for each change; it can only take back its own. The names of your lights and scenes, and the previews, go to the model you use: with a local model they stay on this computer.",
+    ],
+  },
+  {
     id: "extensions",
     title: "Extensions: switching parts off",
     blocks: [
       "Settings, Extensions, lists optional parts of darkRGB, each with a switch. If one causes trouble on your computer, switch it off: it stops working in the background, not only on the screen, and the rest of darkRGB carries on without it. Lights and shows are kept.",
       {
         list: [
-          "Find WLED lights, MIDI controllers, OpenRGB, USB strips, Tailscale, Beat This!, Tempo lookup, WLED page windows and Test patterns.",
+          "Find WLED lights, MIDI controllers, OpenRGB, USB strips, Tailscale, Beat This!, Tempo lookup, WLED page windows and Test patterns. AI assistants are the one that is off until you switch it on.",
           "OpenRGB and USB lights stay in the show while switched off, and are sent nothing.",
           "The choice is kept on the computer darkRGB runs on. Other devices can see it but not change it.",
         ],

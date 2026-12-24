@@ -11,7 +11,8 @@
 use std::f32::consts::TAU;
 
 use crate::color::{Pal, Rgb, palette};
-use crate::effect::{Effect, EffectDef, EffectInfo, FlashUse, FrameCtx, IN_TIME, smoothstep};
+use crate::effect::{Effect, EffectDef, EffectInfo, FlashUse, FrameCtx, IN_TIME, YOUR_OWN, smoothstep};
+use crate::formula::{Formula, Input};
 use crate::params::{ParamReader, ParamSpec};
 
 pub(crate) fn all() -> Vec<EffectDef> {
@@ -22,6 +23,12 @@ pub(crate) fn all() -> Vec<EffectDef> {
         FillUp::def(),
         ColourStep::def(),
     ]
+}
+
+/// The effect whose pattern is written by the user, or by an assistant
+/// for them.
+pub(crate) fn your_own() -> Vec<EffectDef> {
+    vec![Written::def()]
 }
 
 /// The rates on offer, as the setting shows them: cycles a beat.
@@ -495,6 +502,147 @@ impl Effect for ColourStep {
     }
 }
 
+// -------------------------------------------------------------- Formula
+
+/// A pattern written as two formulas: where on the palette each LED is,
+/// and how bright.
+struct Written {
+    palette: Pal,
+    rate: usize,
+    colour: Line,
+    bright: Line,
+    clock: Clock,
+    /// What the formulas read that is the same for every LED of a frame.
+    frame: Input,
+}
+
+/// One formula: as it was written, and as it was last understood. While
+/// one is being typed it cannot always be read; the pattern then carries
+/// on with the last that could.
+struct Line {
+    text: String,
+    formula: Formula,
+}
+
+impl Line {
+    fn new(text: &str) -> Self {
+        Self {
+            text: text.to_string(),
+            formula: Formula::read(text).expect("the formulas an effect starts with can be read"),
+        }
+    }
+
+    fn set(&mut self, text: &str) {
+        if self.text != text {
+            self.text = text.to_string();
+            if let Ok(formula) = Formula::read(text) {
+                self.formula = formula;
+            }
+        }
+    }
+}
+
+impl Written {
+    const COLOUR: &'static str = "x + bar / 8";
+    const BRIGHT: &'static str = "wave(x * 2 - beat)";
+
+    fn def() -> EffectDef {
+        EffectDef {
+            info: EffectInfo {
+                id: "formula",
+                name: "Formula",
+                description: "A pattern you write: one formula for the colour of each LED and one for how bright it is.",
+                category: YOUR_OWN,
+                audio: false,
+                flash: FlashUse::None,
+                reacts: &[],
+                params: vec![
+                    ParamSpec::palette("palette", "Colours", "neon"),
+                    ParamSpec::formula("colour", "Colour, 0 to 1 along the palette", Self::COLOUR),
+                    ParamSpec::formula("bright", "Brightness, 0 to 1", Self::BRIGHT),
+                    rate_spec(),
+                ],
+            },
+            make: || {
+                Box::new(Written {
+                    palette: Pal::Borrowed(palette("neon")),
+                    rate: 2,
+                    colour: Line::new(Self::COLOUR),
+                    bright: Line::new(Self::BRIGHT),
+                    clock: Clock::default(),
+                    frame: Input::default(),
+                })
+            },
+        }
+    }
+}
+
+impl Effect for Written {
+    fn configure(&mut self, p: &ParamReader) {
+        self.palette = p.palette("palette");
+        self.rate = p.choice("rate");
+        self.colour.set(p.formula("colour"));
+        self.bright.set(p.formula("bright"));
+    }
+
+    fn update(&mut self, ctx: &FrameCtx) {
+        self.clock.update(ctx, per_beat(self.rate));
+        let beat = self.clock.cycles;
+        let sound = &ctx.audio;
+        // In the order of `formula::VARIABLES`.
+        self.frame = Input([
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            ctx.time,
+            beat,
+            beat / 4.0,
+            sound.level as f64,
+            sound.bass as f64,
+            sound.mid as f64,
+            sound.treble as f64,
+            sound.beat as f64,
+            sound.onset as f64,
+            sound.intensity as f64,
+            0.0,
+            ctx.lights as f64,
+            std::f64::consts::PI,
+            std::f64::consts::TAU,
+        ]);
+    }
+
+    fn shade(&self, x: f32, y: f32, ctx: &FrameCtx) -> Rgb {
+        let mut input = self.frame;
+        // The angle is measured on the lights as they lie, like the radius.
+        let (dx, dy) = (x - 0.5, y - 0.5);
+        let (dx, dy) = if ctx.aspect >= 1.0 {
+            (dx, dy / ctx.aspect)
+        } else {
+            (dx * ctx.aspect, dy)
+        };
+        input.0[0] = x as f64;
+        input.0[1] = y as f64;
+        input.0[2] = ctx.radius(x, y) as f64;
+        input.0[3] = (dy.atan2(dx) / TAU).rem_euclid(1.0) as f64;
+        input.0[14] = ctx.light as f64;
+        input.0[15] = ctx.lights as f64;
+        let level = self.bright.formula.value(&input).clamp(0.0, 1.0) as f32;
+        if level <= 0.0 {
+            return Rgb::BLACK;
+        }
+        // Past the end of the palette: round again when it loops, and back
+        // the way it came when it does not, so no colour jumps.
+        let at = self.colour.formula.value(&input);
+        let at = if self.palette.cyclic {
+            at.rem_euclid(1.0)
+        } else {
+            1.0 - (at.rem_euclid(2.0) - 1.0).abs()
+        };
+        self.palette.sample(at as f32).scale(level)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -655,6 +803,29 @@ mod tests {
         line.update(&c);
         // At x = 0 on the beat the curve is at its top, a tenth of the way down.
         assert!(bright(line.shade(0.0, 0.1, &c)) > 0.5 && bright(line.shade(0.0, 0.6, &c)) < 0.01);
+    }
+
+    #[test]
+    fn a_written_pattern_follows_its_formulas_and_keeps_the_last_good_one_while_typing() {
+        let def = crate::effects::find("formula").unwrap();
+        let mut fx = (def.make)();
+        let mut shown = |bright: &str, x: f32, beats: f64| {
+            let mut values = Params::new();
+            values.insert("bright".into(), text(bright));
+            values.insert("colour".into(), text("0"));
+            fx.configure(&ParamReader::new(&def.info.params, &values));
+            let c = ctx(beats, 120.0, true);
+            fx.update(&c);
+            let lit = fx.shade(x, 0.5, &c);
+            lit.r.max(lit.g).max(lit.b)
+        };
+        assert!(shown("x < 0.5", 0.2, 0.0) > 0.9 && shown("x < 0.5", 0.8, 0.0) < 0.01);
+        assert!(shown("saw(beat)", 0.5, 7.75) > 0.7 && shown("saw(beat)", 0.5, 8.1) < 0.15);
+        // Half typed: what could last be read plays on.
+        assert!(shown("x < 0.5", 0.2, 0.0) > 0.9);
+        assert!(shown("x < 0.5 +", 0.2, 0.0) > 0.9 && shown("x < 0.5 +", 0.8, 0.0) < 0.01);
+        // Past 1 is full, and below 0 is dark.
+        assert!(shown("50", 0.5, 0.0) <= 1.0 && shown("-5", 0.5, 0.0) == 0.0);
     }
 
     #[test]

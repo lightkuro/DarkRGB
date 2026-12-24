@@ -4,6 +4,7 @@
 pub mod ddp;
 pub mod discovery;
 pub mod dmx;
+pub mod local;
 pub mod openrgb;
 pub mod outputs;
 pub mod scan;

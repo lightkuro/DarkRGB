@@ -64,7 +64,7 @@ import {
 } from "../engine";
 import { KeyAssign, Keycap } from "./Keys";
 import { ANGLE, HUE, LinkedSlider, STRENGTH } from "./Links";
-import { ConfirmButton, IconButton, NameField, Slider, Switch, useDismiss } from "./ui";
+import { ConfirmButton, IconButton, InfoTip, NameField, Slider, Switch, useDismiss } from "./ui";
 import { MovieField } from "./MovieField";
 import { PictureField } from "./PictureField";
 import { canShare, screenShare, startSharing, stopSharing } from "../screenShare";
@@ -403,6 +403,8 @@ export function ParamControl({ layer, spec, full }: { layer: Layer; spec: ParamS
       return <PictureField spec={spec} value={String(value)} layer={layer.id} />;
     case "movie":
       return <MovieField spec={spec} value={String(value)} layer={layer.id} />;
+    case "formula":
+      return <FormulaField layer={layer} spec={spec} value={String(value)} />;
     case "words":
       return (
         <label className="field">
@@ -419,6 +421,66 @@ export function ParamControl({ layer, spec, full }: { layer: Layer; spec: ParamS
         </label>
       );
   }
+}
+
+/**
+ * A formula, worked out for every LED. The lights follow it as it is
+ * typed; while it cannot be read they carry on with the last that could,
+ * and what is wrong is said under it.
+ */
+function FormulaField({ layer, spec, value }: { layer: Layer; spec: ParamSpec; value: string }) {
+  const [draft, setDraft] = useState(value);
+  const [error, setError] = useState<string | null>(null);
+  const latest = useRef(value);
+  // Changed elsewhere (another scene, undo, an assistant): show that.
+  useEffect(() => {
+    if (value !== latest.current) {
+      latest.current = value;
+      setDraft(value);
+      setError(null);
+    }
+  }, [value]);
+  const type = async (text: string) => {
+    setDraft(text);
+    latest.current = text;
+    const result = await engine.request({ type: "set_param", layer: layer.id, param: spec.id, value: text });
+    if (latest.current === text) setError(result.ok ? (result.note ?? null) : (result.error ?? null));
+  };
+  return (
+    <label className="field formula-field">
+      <span className="field-head">
+        <span>
+          {spec.label}
+          <InfoTip label="How to write a formula" help>
+            <span className="formula-help">
+              One number for each LED. <code>x</code> <code>y</code> are where it is, 0 to 1; <code>r</code> is from the
+              middle, <code>a</code> the angle round it. <code>beat</code> <code>bar</code> <code>t</code> move it.{" "}
+              <code>bass</code> <code>mid</code> <code>high</code> <code>level</code> <code>kick</code>{" "}
+              <code>hit</code> are the music, 0 to 1. <code>light</code> is which light.
+              <br />
+              Shapes: <code>wave(n)</code> <code>tri(n)</code> <code>saw(n)</code> <code>pulse(n, w)</code>{" "}
+              <code>noise(n)</code> <code>rand(n)</code> <code>near(p, q, w)</code>. Also sin, cos, abs, min, max, mix,
+              clamp, floor and + - * / % ^, and <code>x &lt; 0.5 ? 1 : 0</code>.
+              <br />
+              Try <code>wave(x * 2 - beat)</code>, <code>pulse(r * 3 - beat, 0.3)</code> or{" "}
+              <code>y &gt; 1 - bass</code>.
+            </span>
+          </InfoTip>
+        </span>
+      </span>
+      <input
+        type="text"
+        maxLength={spec.max ?? 300}
+        value={draft}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoComplete="off"
+        aria-invalid={error !== null}
+        onChange={(e) => void type(e.target.value)}
+      />
+      {error && <span className="formula-error">{error.charAt(0).toUpperCase() + error.slice(1)}.</span>}
+    </label>
+  );
 }
 
 /**

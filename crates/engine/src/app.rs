@@ -253,6 +253,8 @@ pub struct Shared {
     /// How the desktop app opens a window, such as for a light's own page.
     /// Unset when the page is in a browser.
     pub windows: std::sync::OnceLock<WindowOpener>,
+    /// What AI assistants have done (Settings, Extensions).
+    pub assistant: Mutex<crate::assistant::Memory>,
     /// Which optional parts of darkRGB are switched off (Settings,
     /// Extensions). What runs in the background watches it.
     pub extensions: watch::Sender<crate::extensions::Switched>,
@@ -294,7 +296,7 @@ impl Shared {
     ) -> Arc<Self> {
         let audio = AudioCapture::start(&show.audio.source, show.audio.sensitivity);
         let saved = library.as_ref().map(Library::load_saved).unwrap_or_default();
-        let switched = crate::extensions::Switched::from_ids(&saved.extensions_off);
+        let switched = crate::extensions::Switched::from_ids(&saved.extensions_off, &saved.extensions_on);
         Arc::new_cyclic(|me| Self {
             me: me.clone(),
             show: Mutex::new(show),
@@ -319,6 +321,7 @@ impl Shared {
             lan: watch::Sender::new(false),
             pairing: std::sync::OnceLock::new(),
             windows: std::sync::OnceLock::new(),
+            assistant: Mutex::default(),
             extensions: watch::Sender::new(switched),
             discovery: Mutex::new(None),
             live: Mutex::new(Live::default()),
@@ -333,7 +336,7 @@ impl Shared {
         })
     }
 
-    fn bump(&self) {
+    pub(crate) fn bump(&self) {
         self.revision.send_modify(|r| *r += 1);
     }
 
@@ -687,13 +690,14 @@ impl Shared {
             }
             _ => {}
         }
+        let note = self.formula_note(command);
         {
             let mut show = self.show.lock().unwrap();
             // `apply` changes nothing if the command is refused.
             let before = show.clone();
             commands::apply(&mut show, command)?;
             if *show == before {
-                return Ok(None);
+                return Ok(note);
             }
             if commands::undoable(command) {
                 self.history
@@ -717,7 +721,30 @@ impl Shared {
         if let Command::RenameShow { .. } = command {
             self.rename_file();
         }
-        Ok(None)
+        Ok(note)
+    }
+
+    /// What is wrong with a formula being typed. It is kept all the same:
+    /// half a formula is on its way to a whole one.
+    fn formula_note(&self, command: &Command) -> Option<String> {
+        let Command::SetParam {
+            layer,
+            param,
+            value: darkrgb_core::ParamValue::Text(text),
+        } = command
+        else {
+            return None;
+        };
+        let effect = self.show.lock().unwrap().layer_mut(*layer)?.effect.clone();
+        let spec = darkrgb_core::effects::find(&effect)?
+            .info
+            .params
+            .iter()
+            .find(|p| p.id == param)?;
+        if !matches!(spec.kind, darkrgb_core::ParamKind::Formula { .. }) {
+            return None;
+        }
+        darkrgb_core::formula::Formula::read(text).err()
     }
 
     /// Writes the show to its file now. A failure is reported in the UI.
@@ -1973,17 +2000,20 @@ impl Shared {
     /// the library (for this run only when there is none).
     fn set_extension(self: &Arc<Self>, extension: Extension, on: bool) -> Result<Option<String>, String> {
         let switched = self.extensions.borrow().with(extension, on);
-        let ids = switched.ids();
+        let (off, on_too) = switched.ids();
         if self.library.is_some() {
             self.change_saved(|saved| {
                 // Names a later version wrote are kept.
                 let known: Vec<&str> = Extension::ALL.iter().map(|e| e.id()).collect();
-                saved.extensions_off.retain(|name| !known.contains(&name.as_str()));
-                saved.extensions_off.extend(ids.iter().cloned());
+                for (kept, now) in [(&mut saved.extensions_off, off), (&mut saved.extensions_on, on_too)] {
+                    kept.retain(|name| !known.contains(&name.as_str()));
+                    kept.extend(now);
+                }
                 Ok(())
             })?;
         } else {
-            self.saved.lock().unwrap().extensions_off = ids;
+            let mut saved = self.saved.lock().unwrap();
+            (saved.extensions_off, saved.extensions_on) = (off, on_too);
         }
         self.extensions.send_replace(switched);
         match extension {
@@ -3470,8 +3500,8 @@ mod tests {
         let (shared, library) = with_library("extensions");
         let run = |command: Command| shared.execute(&command);
         let off = |extension| Command::SetExtension { extension, on: false };
-        // Each is on to begin with, and nothing is kept for them.
-        assert!(Extension::ALL.iter().all(|e| shared.extension_on(*e)));
+        // Each is as it usually is to begin with, and nothing is kept for them.
+        assert!(Extension::ALL.iter().all(|e| shared.extension_on(*e) == e.usually_on()));
         assert!(library.load_saved().extensions_off.is_empty());
 
         // A test pattern showing ends when test patterns are switched off.

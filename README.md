@@ -29,8 +29,8 @@ Or start blank. The kind of show only decides what it begins with; everything ca
 
 ## Status
 
-Version 0.21.0. Audio-reactive mode and live control are both complete enough to run a show with:
-sixty-seven ready-made scenes and seven sets of six, sixty-nine effects (twenty-three of
+Version 0.22.0. Audio-reactive mode and live control are both complete enough to run a show with:
+sixty-seven ready-made scenes and seven sets of six, seventy effects (twenty-three of
 them LedFx's own), pads, keys and MIDI controllers, autopilot, any slider tied to the music, and undo. The
 timeline plays, records and edits, and has not yet been used for a whole show by anyone.
 
@@ -122,6 +122,10 @@ What works today:
   new tab in a browser, without typing its address.
 - A light's number of LEDs, or a matrix's columns and rows, can be changed after it is added, or read from
   the WLED device itself.
+- AI assistants, off unless you switch them on: Claude, or a model running on your own computer, can make scenes,
+  sets, patterns and light layouts for you through MCP, and test them before you see them. See
+  [Using an AI assistant](#using-an-ai-assistant).
+- Write your own pattern: the Formula effect takes one formula for colour and one for brightness.
 - Another computer, a phone or a tablet on the same network, or on your Tailscale network, can open it,
   once switched on in Settings and after giving a six-digit code (or scanning a QR code) shown on the
   computer. Devices are remembered until
@@ -264,6 +268,25 @@ without stutter for 20 seconds, and the command prints how steady the stream was
 been tried with real lights from Windows over Wi-Fi, and not yet from Linux or over Ethernet, so reports are
 still welcome: what it prints, your operating system, the WLED version, the LED count, and whether the device is
 on WiFi or Ethernet.
+
+## Using an AI assistant
+
+darkRGB can be driven by any program that speaks MCP (the Model Context Protocol) on the same computer: Claude
+Desktop, Claude Code, LM Studio with a local model, and others.
+
+1. In darkRGB: Settings, Extensions, switch on **AI assistants**, and press Copy.
+2. In Claude Desktop: Settings, Developer, Edit Config, and paste. In LM Studio: edit `mcp.json`, and paste. For
+   Claude Code, choose its tab and run the line it shows. Restart the program.
+3. Keep darkRGB open, and ask: "Look at my darkRGB lights and make a set of six scenes for a house party."
+
+It can look at the show, lay out lights, make scenes and sets, write new patterns with the Formula effect, and
+play them when you ask. It tests its own work: a preview plays a scene off to the side and gives it a picture and a
+list of problems, such as a light left dark or flashing over the limit, without touching your lights. Everything it
+changes can be undone, and it can only undo its own changes, not yours.
+
+It cannot change the flash limit, your files, settings or songs, and it is not told your lights' addresses. What it
+is told (the names of your lights, groups and scenes, and the previews) goes to the model you use; with a local model
+it stays on your computer.
 
 ## Build from source
 

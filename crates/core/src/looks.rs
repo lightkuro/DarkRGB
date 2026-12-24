@@ -1493,6 +1493,7 @@ mod tests {
                         (ParamKind::Choice { options }, Value::Text(t)) => options.contains(t),
                         (ParamKind::Bool, Value::Bool(_)) => true,
                         (ParamKind::Words { max }, Value::Text(t)) => t.chars().count() <= *max,
+                        (ParamKind::Formula { .. }, Value::Text(t)) => crate::formula::Formula::read(t).is_ok(),
                         (ParamKind::Picture { .. }, Value::Text(t)) => crate::picture::Picture::parse(t).is_some(),
                         (ParamKind::Movie, Value::Text(t)) => crate::movie::id_ok(t),
                         _ => false,

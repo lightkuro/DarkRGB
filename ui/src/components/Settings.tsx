@@ -5,6 +5,9 @@ import {
   AppWindow,
   AudioLines,
   AudioWaveform,
+  Bot,
+  Check,
+  Copy,
   Cable,
   Cpu,
   FolderOpen,
@@ -1144,6 +1147,13 @@ const EXTENSIONS: { id: ExtensionId; name: string; short: string; more: string; 
     desktop: true,
   },
   {
+    id: "assistants",
+    name: "AI assistants",
+    short: "Let Claude or a local model build for you",
+    more: "Lets an AI program on this computer (through MCP) make scenes, sets, patterns and light layouts, and test them. It can also play scenes when you ask. It cannot change the flash limit, your files or settings, and your lights' addresses are not shared. Every change can be undone.",
+    icon: <Bot size={18} />,
+  },
+  {
     id: "test_patterns",
     name: "Test patterns",
     short: "Find and check LEDs",
@@ -1151,6 +1161,99 @@ const EXTENSIONS: { id: ExtensionId; name: string; short: string; more: string; 
     icon: <Grid2x2Check size={18} />,
   },
 ];
+
+/** A button that copies something, and says so. */
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1800);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  return (
+    <button
+      type="button"
+      className="button small"
+      onClick={() => {
+        navigator.clipboard.writeText(text).then(
+          () => setCopied(true),
+          () => engine.toast("error", "Could not copy. Select the text and copy it instead."),
+        );
+      }}
+    >
+      {copied ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />} {copied ? "Copied" : label}
+    </button>
+  );
+}
+
+/** What an assistant did, for the line under its setup. */
+const ASSISTANT_DID: Record<string, string> = {
+  get_show: "looked at the show",
+  list_effects: "looked at the effects",
+  describe_effects: "looked at the effects",
+  list_palettes: "looked at the palettes",
+  check_formula: "tried a formula",
+  preview: "tried a scene",
+  create_scenes: "made scenes",
+  set_layout: "worked on the layout",
+  check_show: "checked the show",
+  save_palette: "kept a palette",
+  remove: "removed something",
+  play: "changed what plays",
+  undo: "took back a change",
+};
+
+/** How to connect an AI program: what to copy, and where it goes. */
+function AssistantSetup() {
+  const [kind, setKind] = useState<"json" | "code">("json");
+  const assistant = useStatus()?.assistant;
+  if (!assistant?.command) return null;
+  const { command, args, last } = assistant;
+  const quoted = (word: string) => (/^[\w./:\\-]+$/.test(word) ? word : `"${word}"`);
+  const text =
+    kind === "json"
+      ? JSON.stringify({ mcpServers: { darkrgb: { command, args: "ARGS" } } }, null, 2).replace(
+          '"ARGS"',
+          () => `[${args.map((a) => JSON.stringify(a)).join(", ")}]`,
+        )
+      : `claude mcp add darkrgb -- ${[command, ...args].map(quoted).join(" ")}`;
+  return (
+    <div className="assistant-setup">
+      <div className="segmented" role="radiogroup" aria-label="Which program">
+        {(["json", "code"] as const).map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={kind === id}
+            className={kind === id ? "selected" : ""}
+            onClick={() => setKind(id)}
+          >
+            {id === "json" ? "Claude Desktop, LM Studio…" : "Claude Code"}
+          </button>
+        ))}
+      </div>
+      <pre className="assistant-config">{text}</pre>
+      <div className="assistant-foot">
+        <CopyButton text={text} label="Copy" />
+        <span className="assistant-where">
+          {kind === "json" ? "Paste into its MCP settings, then restart it." : "Run in a terminal."}
+          <InfoTip label="Where this goes" help>
+            {kind === "json"
+              ? "Claude Desktop: Settings, Developer, Edit Config. LM Studio: Program, Install, Edit mcp.json. If the file already has \"mcpServers\", add only the darkrgb part inside it. Keep darkRGB open while you use it."
+              : "Then start Claude Code and ask it to look at your darkRGB show. Keep darkRGB open while you use it."}
+          </InfoTip>
+        </span>
+      </div>
+      {last && (
+        <p className="assistant-last">
+          Last: {ASSISTANT_DID[last.tool] ?? last.tool},{" "}
+          {new Date(last.at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+        </p>
+      )}
+    </div>
+  );
+}
 
 /** Switches for the optional parts of darkRGB, to turn off one that misbehaves. */
 function Extensions() {
@@ -1169,7 +1272,7 @@ function Extensions() {
       {!here && <p className="callout note">Only the computer darkRGB runs on can switch these.</p>}
       <ul className="extensions">
         {EXTENSIONS.map((e) => {
-          const enabled = on[e.id] !== false;
+          const enabled = on[e.id] ?? e.id !== "assistants";
           return (
             <li key={e.id} className={enabled ? "" : "off"}>
               <span className="extension-icon" aria-hidden>
@@ -1191,6 +1294,7 @@ function Extensions() {
                 label={`${e.name}: ${enabled ? "on" : "off"}`}
                 onChange={(next) => engine.send({ type: "set_extension", extension: e.id, on: next })}
               />
+              {e.id === "assistants" && enabled && here && <AssistantSetup />}
             </li>
           );
         })}

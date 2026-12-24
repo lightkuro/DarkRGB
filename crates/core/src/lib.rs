@@ -10,6 +10,7 @@ pub mod effect;
 pub mod effects;
 mod extra_effects;
 pub mod font;
+pub mod formula;
 pub mod layout;
 mod ledfx_effects;
 pub mod looks;

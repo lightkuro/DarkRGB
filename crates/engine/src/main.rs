@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
-use darkrgb_engine::{APP_NAME, DEFAULT_PORT, Engine, Options, diagnostics, version_text};
+use darkrgb_engine::{APP_NAME, DEFAULT_PORT, Engine, Options, assistant, diagnostics, version_text};
 
 #[derive(Parser)]
 #[command(
@@ -74,6 +74,14 @@ enum Tool {
         #[arg(long, default_value_t = 5)]
         seconds: u64,
     },
+    /// Serve an AI assistant (MCP) over this program's input and output.
+    /// The assistant's own program starts this. darkRGB must be open, with
+    /// AI assistants switched on in Settings, Extensions.
+    Mcp {
+        /// The port darkRGB is on.
+        #[arg(long, default_value_t = DEFAULT_PORT)]
+        port: u16,
+    },
     /// List MIDI controllers and print what they send, to check that one is heard.
     MidiTest {
         #[arg(long, default_value_t = 20)]
@@ -97,6 +105,10 @@ fn main() -> anyhow::Result<()> {
             Tool::AudioTest { seconds, source } => diagnostics::audio_test(&source, seconds.clamp(2, 600)),
             Tool::DdpTest { address, fps, seconds } => diagnostics::ddp_test(&address, fps, seconds.clamp(1, 3600)),
             Tool::Discover { seconds } => diagnostics::discover(seconds.clamp(1, 120)),
+            Tool::Mcp { port } => {
+                assistant::protocol::run(["--port".to_string(), port.to_string()])?;
+                true
+            }
             Tool::MidiTest { seconds } => diagnostics::midi_test(seconds.clamp(1, 600)),
         };
         std::process::exit(if ok { 0 } else { 1 });

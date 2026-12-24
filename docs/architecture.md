@@ -377,6 +377,36 @@ under `ctx.flash_cap`, which keeps them on the beat. They are listed in the pick
 (`effect::IN_TIME`) and react to "the beat" for the picker's filter. `ParamSpec::chosen` lets a choice start
 on an option other than its first.
 
+### Formulas
+
+The effect `formula` (`Written` in `beat_effects.rs`) shows two formulas: where on the palette each LED is, and how
+bright. `crates/core/src/formula.rs` reads one into a list of steps for a stack of 32 values, checked as it is
+read, so working one out cannot fail, loop or allocate; anything that is not a number counts as 0. Its values are the
+LED's place (`x y r a`), time (`t beat bar`), what is heard, and which light it is. `VARIABLES` and `FUNCTIONS` are
+also what an assistant is told. A setting of kind `formula` is kept as typed; while it cannot be read, the effect
+plays the last that could, and `SetParam` answers with what is wrong.
+
+### AI assistants (MCP)
+
+`crates/engine/src/assistant/`. An assistant's program starts `darkrgb mcp` (also `darkrgb-cli mcp`) and speaks
+the Model Context Protocol to it over standard input and output, one JSON-RPC message to a line (`protocol.rs`). Both
+generations are spoken: 2026-07-28, where each request carries its version in `_meta`, and 2025-11-25 back to
+2024-11-05, which begin with `initialize`. That process answers everything but `tools/call` by itself, so an
+assistant can start before darkRGB does; calls go to the running engine as `POST /api/assistant`, which accepts only
+a loopback caller with a loopback `Host`, no `Origin`, and JSON. The extension `assistants` is the only one off until
+switched on (`Extension::usually_on`, kept in `extensions_on`).
+
+`tools.rs` has thirteen tools. They name things as a person sees them and answer errors with what would have been
+right, since the reader is a model; lists written as text are read too, for smaller ones. Changes go through
+`Shared::assistant_change`: on a copy, mostly by the same `commands::apply` as the interface, validated, then
+swapped in as one step of undo. `undo` compares the show with how the assistant's last change left it, and refuses
+if anything has been changed since.
+
+`rehearsal.rs` is how an assistant tests its work. It renders a scene at 60 frames a second against
+`preview::music` (after eight beats of lead-in), without the lights, and measures each light's brightness, movement
+and time dark, and the flashes a second by the flash limit's own rule. `preview` returns eight moments as a PNG (or
+as colours in words), and the problems found; `check_show` does this for every scene, for at most 20 seconds.
+
 ### Extensions
 
 Optional parts of darkRGB can be switched off on a computer where one causes trouble

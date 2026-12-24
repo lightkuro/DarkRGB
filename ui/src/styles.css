@@ -5601,6 +5601,67 @@ input.number {
   background: var(--raised);
 }
 
+/* How to connect an AI program, under its switch. */
+.extensions li:has(.assistant-setup) {
+  flex-wrap: wrap;
+}
+
+.assistant-setup {
+  flex-basis: 100%;
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.assistant-config {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
+  background: var(--bg);
+  color: var(--text);
+  font: 12.5px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  user-select: text;
+}
+
+.assistant-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.assistant-where,
+.assistant-last {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* A formula, and what is wrong with it while it cannot be read. */
+.formula-field input {
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+.formula-field input[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.formula-error {
+  color: var(--danger);
+  font-size: 12.5px;
+}
+
+.formula-help {
+  display: block;
+  max-height: min(340px, 50vh);
+  overflow-y: auto;
+}
+
+.formula-help code {
+  color: var(--accent);
+}
+
 .extensions li + li {
   border-top: 1px solid var(--line);
 }

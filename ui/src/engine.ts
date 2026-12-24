@@ -13,7 +13,7 @@ export interface ParamSpec {
   label: string;
   /** Hidden until the user switches advanced settings on. */
   advanced: boolean;
-  kind: "float" | "color" | "bool" | "choice" | "palette" | "words" | "picture" | "movie";
+  kind: "float" | "color" | "bool" | "choice" | "palette" | "words" | "formula" | "picture" | "movie";
   min?: number;
   max?: number;
   step?: number;
@@ -611,6 +611,11 @@ export interface Status {
    * links are best opened by the engine, in that computer's browser.
    */
   desktop?: boolean;
+  /**
+   * How an AI assistant's program starts darkRGB's side of the conversation,
+   * and the last thing one did. Told to this computer, while they are let in.
+   */
+  assistant?: { command: string | null; args: string[]; last: { tool: string; at: number } | null } | null;
   /** Which optional parts of darkRGB are on (Settings, Extensions). */
   extensions?: Partial<Record<ExtensionId, boolean>>;
   /** Looking for, fetching and installing a newer version. */
@@ -1574,10 +1579,12 @@ export type ExtensionId =
   | "beat_this"
   | "tempo_lookup"
   | "light_pages"
-  | "test_patterns";
+  | "test_patterns"
+  | "assistants";
 
-/** Whether an extension is on. Each is on unless the engine says it is off. */
-export const useExtension = (id: ExtensionId): boolean => useStatus()?.extensions?.[id] !== false;
+/** Whether an extension is on. Each is on unless the engine says it is off, but for AI assistants. */
+export const useExtension = (id: ExtensionId): boolean =>
+  (useStatus()?.extensions?.[id] ?? id !== "assistants") === true;
 export const useToasts = () => useSyncExternalStore(engine.toasts.subscribe, engine.toasts.get);
 
 /** Coalesces rapid calls (a dragged slider) into one per animation frame. */

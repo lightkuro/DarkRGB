@@ -91,6 +91,10 @@ struct AppState {
     access: Access,
 }
 
+/// The most an AI assistant can send in one call: far more than a set of
+/// scenes takes.
+const MAX_CALL_BYTES: usize = 512 * 1024;
+
 /// Largest show file that can be imported. Far more than any real show.
 const MAX_IMPORT_BYTES: usize = 8 * 1024 * 1024;
 /// Largest song that can be kept for a timeline: about twenty minutes of
@@ -121,6 +125,10 @@ fn router(shared: Arc<Shared>, access: Access) -> Router {
         )
         .route("/api/movie/{id}", get(movie_download))
         .route("/api/preview/{effect}", get(effect_preview))
+        .route(
+            "/api/assistant",
+            post(assistant_handler).layer(DefaultBodyLimit::max(MAX_CALL_BYTES)),
+        )
         .route("/api/access", get(access_handler))
         .route("/api/serial-ports", get(serial_ports_handler))
         .route("/api/pair", post(pair_handler).layer(DefaultBodyLimit::max(1024)))
@@ -257,6 +265,38 @@ async fn movie_download(
 }
 
 /// Hands a kept song back to the page that plays it.
+/// Runs a tool for an AI assistant: see `assistant`. Only for a program
+/// on this computer. A web page cannot get here: what a browser sends
+/// says where it comes from, and JSON is not sent elsewhere unasked.
+async fn assistant_handler(
+    State(state): State<AppState>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    headers: HeaderMap,
+    body: axum::body::Bytes,
+) -> Response {
+    let json = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|t| t.to_str().ok())
+        .is_some_and(|t| t.starts_with("application/json"));
+    if !allowed(&headers, &state.access) || !is_local(&headers, peer) || headers.contains_key(header::ORIGIN) || !json {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    let Ok(mut asked) = serde_json::from_slice::<Value>(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let tool = asked["tool"].as_str().unwrap_or_default().to_string();
+    let given = asked["arguments"].take();
+    let shared = state.shared.clone();
+    // Trying a scene takes a moment, and must not hold the server up.
+    match tokio::task::spawn_blocking(move || shared.assistant_call(&tool, given)).await {
+        Ok(result) => json_response(StatusCode::OK, result),
+        Err(_) => json_response(
+            StatusCode::OK,
+            crate::assistant::protocol::failed("darkRGB could not do that: something went wrong inside it."),
+        ),
+    }
+}
+
 /// A short moving picture of one effect, for the list effects are chosen
 /// from: see `darkrgb_core::preview`. Made the first time it is asked for.
 async fn effect_preview(
@@ -785,6 +825,9 @@ fn status_message(shared: &Shared, here: &Here) -> String {
         "desktop": here.local && shared.windows.get().is_some(),
         // Which optional parts of darkRGB are on (Settings, Extensions).
         "extensions": shared.extensions.borrow().to_json(),
+        // How an AI assistant is set up, for whoever is at this computer.
+        "assistant": (here.local && shared.extension_on(crate::extensions::Extension::Assistants))
+            .then(|| shared.assistant_status(shared.remote.lock().unwrap().port)),
         "screen": darkrgb_core::screen::latest().is_some(),
         "update": shared.update_status(),
         "beat_finder": shared.beat_finder_status(),

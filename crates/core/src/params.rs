@@ -35,6 +35,11 @@ pub enum ParamKind {
     Words {
         max: usize,
     },
+    /// A sum worked out for each LED, at most `max` characters (see
+    /// `formula.rs`).
+    Formula {
+        max: usize,
+    },
     /// A small picture, at most `max` dots a side (see `picture.rs`).
     Picture {
         max: u32,
@@ -122,6 +127,18 @@ impl ParamSpec {
             id,
             label,
             kind: ParamKind::Words { max },
+            default: ParamValue::Text(default.to_string()),
+            advanced: false,
+        }
+    }
+
+    pub fn formula(id: &'static str, label: &'static str, default: &'static str) -> Self {
+        Self {
+            id,
+            label,
+            kind: ParamKind::Formula {
+                max: crate::formula::MAX_LENGTH,
+            },
             default: ParamValue::Text(default.to_string()),
             advanced: false,
         }
@@ -235,6 +252,11 @@ impl<'a> ParamReader<'a> {
 
     /// A line of words, as typed.
     pub fn words(&self, id: &str) -> &'a str {
+        self.text(id)
+    }
+
+    /// A formula, as typed.
+    pub fn formula(&self, id: &str) -> &'a str {
         self.text(id)
     }
 

@@ -60,6 +60,10 @@ pub struct Saved {
     /// as they are and otherwise ignored.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extensions_off: Vec<String>,
+    /// The extensions switched on that are off until someone chooses them,
+    /// by name, kept in the same way.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub extensions_on: Vec<String>,
 }
 
 fn own_finder() -> String {
@@ -105,6 +109,7 @@ impl Default for Saved {
             beat_finder: own_finder(),
             tempo_key: String::new(),
             extensions_off: Vec::new(),
+            extensions_on: Vec::new(),
         }
     }
 }

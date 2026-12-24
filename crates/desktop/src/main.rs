@@ -130,6 +130,17 @@ fn open_page_window(app: &AppHandle, page: PageWindow) -> Result<(), String> {
 }
 
 fn main() {
+    // Started by an AI assistant's program, to serve it over this one's
+    // input and output: no window, and the darkRGB that is open does the work.
+    let mut args = std::env::args().skip(1);
+    if args.next().as_deref() == Some("mcp") {
+        if let Err(e) = darkrgb_engine::assistant::protocol::run(args) {
+            eprintln!("{APP_NAME}: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+
     start_logging();
     log::info!("{APP_NAME} {}", version_text());
 

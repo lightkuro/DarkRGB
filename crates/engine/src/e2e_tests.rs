@@ -1140,13 +1140,64 @@ async fn a_key_held_by_a_client_that_disappears_is_let_go() {
     }
 }
 
-/// Sends one HTTP request by hand and returns the status line and body.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_assistant_reaches_the_show_and_a_web_page_does_not() {
+    let engine = Engine::start();
+    let shared = engine.shared.clone();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let router = server::service(shared.clone(), Access::default());
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    let ask = r#"{"tool":"get_show","arguments":{}}"#;
+    let json = "application/json";
+    // Off until it is switched on, and it says so.
+    let (status, body) = post_to(port, "/api/assistant", None, json, ask).await;
+    assert!(
+        status.contains("200") && body.contains("switched off in Settings"),
+        "{status} {body}"
+    );
+    let on = Command::SetExtension {
+        extension: crate::extensions::Extension::Assistants,
+        on: true,
+    };
+    shared.execute(&on).unwrap();
+    let (_, body) = post_to(port, "/api/assistant", None, json, ask).await;
+    assert!(
+        body.contains(r#""isError":false"#) && body.contains("scene_playing"),
+        "{body}"
+    );
+    // A page in a browser always says where it is from, darkRGB's own
+    // too, and a form cannot say it sends JSON.
+    let own = format!("http://127.0.0.1:{port}");
+    for (origin, kind) in [
+        (Some("http://evil.example"), json),
+        (Some(own.as_str()), json),
+        (None, "text/plain"),
+    ] {
+        let (status, _) = post_to(port, "/api/assistant", origin, kind, ask).await;
+        assert!(status.contains("403"), "{origin:?} {kind}: {status}");
+    }
+    let (status, _) = post_to(port, "/api/assistant", None, json, "not json").await;
+    assert!(status.contains("400"), "{status}");
+
+    // The way `darkrgb mcp` asks.
+    let asked = tokio::task::spawn_blocking(move || {
+        darkrgb_output::local::ask(port, "/api/assistant", ask, Duration::from_secs(10))
+    });
+    assert!(asked.await.unwrap().unwrap().contains("scene_playing"));
+}
+
 async fn post(port: u16, origin: Option<&str>, body: &str) -> (String, String) {
+    post_to(port, "/api/import", origin, "text/plain", body).await
+}
+
+/// Sends one HTTP request by hand and returns the status line and body.
+async fn post_to(port: u16, path: &str, origin: Option<&str>, kind: &str, body: &str) -> (String, String) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let mut stream = tokio::net::TcpStream::connect(("127.0.0.1", port)).await.unwrap();
     let origin = origin.map(|o| format!("Origin: {o}\r\n")).unwrap_or_default();
     let request = format!(
-        "POST /api/import HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{origin}Content-Type: text/plain\r\n\
+        "POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{origin}Content-Type: {kind}\r\n\
          Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );

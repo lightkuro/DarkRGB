@@ -1,5 +1,25 @@
 # What's new
 
+## 0.22.0
+
+AI assistants can build scenes for you, a Formula effect to write patterns of your own, and three new sets.
+
+- **AI assistants**, a new extension, off unless you switch it on. Claude Desktop, Claude Code, LM Studio with a
+  model on your own computer, or any other program that speaks MCP can work on your show: lay out lights, make
+  scenes and whole sets, write new patterns, and play them when you ask. Settings, Extensions has what to copy
+  into the program you use.
+  - It can test its work. A preview plays a scene off to the side, without touching your lights, and gives it a
+    picture and a list of problems: a light left dark, nothing moving, too much white, flashing over the limit.
+    It can check a formula, and every scene in the show.
+  - Each change is one step of undo. It can only take back its own changes, never yours.
+  - It cannot change the flash limit, files, songs or settings, and is not told your lights' addresses.
+- **Formula**, a new effect, under "Write your own": one formula for the colour of each LED and one for how
+  bright it is, such as `wave(x * 2 - beat)` or `y > 1 - bass`. The lights follow as you type, what is wrong is
+  said under the box, and the (?) lists what a formula can use.
+- **Three new sets** of six scenes in time with the beat, in the scene manager under Add a scene: **In time**;
+  **Sway**, for slower songs; and **Left, right, centre**, for several lights taking turns.
+- Side to side set to Lights, with only one light, swaps its halves instead of blinking all of it.
+
 ## 0.21.0
 
 Five effects that keep time, each at a rate tied to the tempo.

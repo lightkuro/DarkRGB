@@ -1,11 +1,12 @@
 //! Extensions: optional parts of darkRGB that can be switched off on their
 //! own (Settings, Extensions), for when one causes trouble on a computer.
 //!
-//! Each is on unless switched off. Switched off, it stops what it does in
+//! Each is on unless switched off, but for AI assistants, which are off
+//! until switched on. Switched off, it stops what it does in
 //! the background, its commands are refused, and the UI leaves it out; the
 //! rest of darkRGB works without it. The choice belongs to the computer
-//! darkRGB runs on: it is kept with the library (`Saved::extensions_off`,
-//! by name, so a name a later version adds or drops is harmless) and only
+//! darkRGB runs on: it is kept with the library (`Saved::extensions_off`
+//! and `extensions_on`, by name, so a name a later version adds or drops is harmless) and only
 //! that computer may change it.
 
 use serde::{Deserialize, Serialize};
@@ -33,10 +34,12 @@ pub enum Extension {
     LightPages,
     /// Test patterns for finding and wiring LEDs.
     TestPatterns,
+    /// AI assistants making scenes and layouts, over MCP.
+    Assistants,
 }
 
 impl Extension {
-    pub const ALL: [Extension; 9] = [
+    pub const ALL: [Extension; 10] = [
         Extension::Discovery,
         Extension::Midi,
         Extension::OpenRgb,
@@ -46,6 +49,7 @@ impl Extension {
         Extension::TempoLookup,
         Extension::LightPages,
         Extension::TestPatterns,
+        Extension::Assistants,
     ];
 
     /// The name it is kept and sent by.
@@ -60,7 +64,14 @@ impl Extension {
             Extension::TempoLookup => "tempo_lookup",
             Extension::LightPages => "light_pages",
             Extension::TestPatterns => "test_patterns",
+            Extension::Assistants => "assistants",
         }
+    }
+
+    /// Whether it is on until someone chooses otherwise. Another program
+    /// changing the show is something to ask for, not to find.
+    pub fn usually_on(self) -> bool {
+        self != Extension::Assistants
     }
 
     fn bit(self) -> u32 {
@@ -79,8 +90,12 @@ impl Extension {
             Extension::TempoLookup => "Tempo lookup",
             Extension::LightPages => "WLED page windows",
             Extension::TestPatterns => "Test patterns",
+            Extension::Assistants => "AI assistants",
         };
-        let verb = if matches!(self, Extension::Midi | Extension::OpenRgb | Extension::Serial) {
+        let verb = if matches!(
+            self,
+            Extension::Midi | Extension::OpenRgb | Extension::Serial | Extension::Assistants
+        ) {
             "are"
         } else {
             "is"
@@ -89,40 +104,46 @@ impl Extension {
     }
 }
 
-/// Which extensions are switched off.
+/// Which extensions are on: kept as those that are not as they usually
+/// are, a bit for each.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Switched(u32);
 
 impl Switched {
-    /// Every extension on.
-    pub const ALL_ON: Switched = Switched(0);
+    /// Every extension as it is until someone chooses.
+    pub const USUAL: Switched = Switched(0);
 
-    /// From the names kept with the library. Names it does not know are
+    /// From the names kept with the library: those switched off, and
+    /// those switched on that usually are not. Names it does not know are
     /// left out.
-    pub fn from_ids(off: &[String]) -> Self {
+    pub fn from_ids(off: &[String], on: &[String]) -> Self {
         let bits = Extension::ALL
             .iter()
-            .filter(|e| off.iter().any(|name| name == e.id()))
+            .filter(|e| if e.usually_on() { off } else { on }.iter().any(|name| name == e.id()))
             .fold(0, |bits, e| bits | e.bit());
         Switched(bits)
     }
 
-    /// The names of those switched off, in a fixed order.
-    pub fn ids(self) -> Vec<String> {
-        Extension::ALL
-            .iter()
-            .filter(|e| !self.on(**e))
-            .map(|e| e.id().to_string())
-            .collect()
+    /// The names of those switched off, and of those switched on that
+    /// usually are not, each in a fixed order.
+    pub fn ids(self) -> (Vec<String>, Vec<String>) {
+        let changed = |usually_on: bool| {
+            Extension::ALL
+                .iter()
+                .filter(|e| e.usually_on() == usually_on && self.on(**e) != usually_on)
+                .map(|e| e.id().to_string())
+                .collect()
+        };
+        (changed(true), changed(false))
     }
 
     pub fn on(self, extension: Extension) -> bool {
-        self.0 & extension.bit() == 0
+        (self.0 & extension.bit() == 0) == extension.usually_on()
     }
 
     #[must_use]
     pub fn with(self, extension: Extension, on: bool) -> Self {
-        if on {
+        if on == extension.usually_on() {
             Switched(self.0 & !extension.bit())
         } else {
             Switched(self.0 | extension.bit())
@@ -145,17 +166,30 @@ mod tests {
 
     #[test]
     fn each_extension_is_on_until_switched_off_and_kept_by_name() {
-        assert!(Extension::ALL.iter().all(|e| Switched::ALL_ON.on(*e)));
-        let off = Switched::ALL_ON
+        // All but one: AI assistants are for asking for.
+        for e in Extension::ALL {
+            assert_eq!(Switched::USUAL.on(e), e != Extension::Assistants);
+        }
+        let off = Switched::USUAL
             .with(Extension::Midi, false)
             .with(Extension::OpenRgb, false);
         assert!(!off.on(Extension::Midi) && !off.on(Extension::OpenRgb) && off.on(Extension::Discovery));
-        assert_eq!(off.ids(), vec!["midi".to_string(), "openrgb".to_string()]);
-        assert_eq!(Switched::from_ids(&off.ids()), off);
-        assert_eq!(off.with(Extension::Midi, true).ids(), vec!["openrgb".to_string()]);
+        assert_eq!(off.ids(), (vec!["midi".to_string(), "openrgb".to_string()], vec![]));
+        let again = |s: Switched| Switched::from_ids(&s.ids().0, &s.ids().1);
+        assert_eq!(again(off), off);
+        assert_eq!(off.with(Extension::Midi, true).ids().0, vec!["openrgb".to_string()]);
+        // The one that is usually off is kept by being on.
+        let asked = off.with(Extension::Assistants, true);
+        assert!(asked.on(Extension::Assistants) && !asked.on(Extension::Midi));
+        assert_eq!(asked.ids().1, vec!["assistants".to_string()]);
+        assert_eq!(again(asked), asked);
+        assert_eq!(asked.with(Extension::Assistants, false), off);
         // A name a later version added, or one that no longer exists, does no harm.
         let kept = vec!["midi".to_string(), "holograms".to_string()];
-        assert_eq!(Switched::from_ids(&kept), Switched::ALL_ON.with(Extension::Midi, false));
+        assert_eq!(
+            Switched::from_ids(&kept, &kept),
+            Switched::USUAL.with(Extension::Midi, false)
+        );
         // Every extension has a name of its own, and serde uses the same names.
         for e in Extension::ALL {
             assert_eq!(

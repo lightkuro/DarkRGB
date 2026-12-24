@@ -109,6 +109,8 @@ pub const HITS_AND_BEATS: &str = "Hits and beats";
 pub const AMBIENT: &str = "Ambient";
 /// Patterns that move at a rate tied to the tempo (see `beat_effects.rs`).
 pub const IN_TIME: &str = "In time with the beat";
+/// Effects that show what the user writes.
+pub const YOUR_OWN: &str = "Write your own";
 /// Effects kept for the shows that use them, listed last: ones that
 /// LedFx's own do better, and ones that mostly flash at random.
 pub const OLDER: &str = "Older effects";
